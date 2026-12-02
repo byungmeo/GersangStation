@@ -91,8 +91,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnAppWindowClosing;
         AppDataManager.MouseConfinementEnabledChanged += OnMouseConfinementEnabledChanged;
         AppDataManager.WindowSwitchingEnabledChanged += OnWindowSwitchingEnabledChanged;
-        WindowSwitchService = new WindowSwitchService(GameStarter, AppDataManager.IsWindowSwitchingEnabled);
-        WindowSwitchService.BrowsingStateChanged += OnWindowSwitchBrowsingStateChanged;
+        WindowSwitchService = new WindowSwitchService(this, GameStarter, AppDataManager.IsWindowSwitchingEnabled);
         _systemTrayService = new SystemTrayService(
             this,
             () => AppDataManager.MinimizeBehavior == AppDataManager.WindowMinimizeBehavior.HideToSystemTray,
@@ -127,7 +126,6 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing -= OnAppWindowClosing;
         AppDataManager.MouseConfinementEnabledChanged -= OnMouseConfinementEnabledChanged;
         AppDataManager.WindowSwitchingEnabledChanged -= OnWindowSwitchingEnabledChanged;
-        WindowSwitchService.BrowsingStateChanged -= OnWindowSwitchBrowsingStateChanged;
         _systemTrayService.Dispose();
         WindowSwitchService.Dispose();
         ClipMouseService.Dispose();
@@ -178,17 +176,6 @@ public sealed partial class MainWindow : Window
     private void OnWindowSwitchingEnabledChanged(object? sender, bool isEnabled)
     {
         WindowSwitchService.SetEnabled(isEnabled);
-
-        if (!isEnabled)
-            ClipMouseService.SetExternalSuspended(false);
-    }
-
-    /// <summary>
-    /// 창 탐색 중에는 마우스 가두기를 잠시 해제해 사용자가 창을 선택할 수 있게 합니다.
-    /// </summary>
-    private void OnWindowSwitchBrowsingStateChanged(object? sender, bool isBrowsing)
-    {
-        ClipMouseService.SetExternalSuspended(isBrowsing);
     }
 
     /// <summary>

@@ -1,457 +1,362 @@
 using GersangStation.Diagnostics;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
+using WinRT.Interop;
 
 namespace GersangStation.Services;
 
 /// <summary>
-/// Polls the foreground window and the fixed Alt+` hotkey to cycle launched game windows with a short TopMost pulse.
+/// Activates running game windows in client order when the user presses Alt+backtick.
 /// </summary>
 public sealed partial class WindowSwitchService : IDisposable
 {
-    private const int VkLButton = 0x01;
-    private const int VkOem3 = 0xC0;
+    private const uint WmHotkey = 0x0312;
+    private const uint WmSysCommand = 0x0112;
+    private const int ScHotkey = 0xF150;
+    private const int HotkeyId = 1;
+    private const uint SubclassId = 0x47535753;
+    private const uint ModAlt = 0x0001;
+    private const uint ModNoRepeat = 0x4000;
     private const int VkShift = 0x10;
     private const int VkControl = 0x11;
     private const int VkMenu = 0x12;
-    private const int VkLMenu = 0xA4;
-    private const int VkRMenu = 0xA5;
     private const int VkLWin = 0x5B;
     private const int VkRWin = 0x5C;
+    private const int VkOem3 = 0xC0;
     private const uint GaRootOwner = 3;
     private const uint GwOwner = 4;
-    private const uint SwpNoSize = 0x0001;
-    private const uint SwpNoMove = 0x0002;
-    private const uint SwpNoActivate = 0x0010;
-    private const uint SwpNoOwnerZOrder = 0x0200;
-    private static readonly nint HwndTop = IntPtr.Zero;
-    private static readonly nint HwndTopMost = new(-1);
-    private static readonly nint HwndNoTopMost = new(-2);
+    private const int HotkeyMessageWaitMilliseconds = 40;
+    private const int LateHotkeyMessageWindowMilliseconds = 250;
+    private const int ActivationTimeoutMilliseconds = 250;
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(5);
 
-    private readonly object _syncRoot = new();
+    private readonly nint _windowHandle;
+    private readonly DispatcherQueue _dispatcherQueue;
+    private readonly DispatcherQueueTimer _monitorTimer;
+    private readonly SubclassProc _subclassProc;
     private readonly GameStarter _gameStarter;
-    private Timer? _monitorTimer;
+    private SwitchClientTarget[] _activeClients = [];
     private bool _isEnabled;
     private bool _isDisposed;
-    private bool _isBrowsing;
-    private bool _wasLeftButtonDown;
+    private bool _isSubclassInstalled;
+    private bool _isHotkeyRegistered;
     private bool _wasCycleKeyDown;
-    private int _isPolling;
     private nint _lastForegroundWindow;
     private int? _currentClientIndex;
-    private int? _browsingSourceClientIndex;
-    private nint _browsingSourceWindowHandle;
-    private bool _isBrowsingArmed;
+    private PendingHotkey? _pendingPolledHotkey;
+    private int? _lastPolledHotkeyTime;
+    private PendingActivation? _pendingActivation;
 
-    public event EventHandler<bool>? BrowsingStateChanged;
-
-    /// <summary>
-    /// Creates the service and optionally starts polling immediately.
-    /// </summary>
-    public WindowSwitchService(GameStarter gameStarter, bool isEnabled)
+    public WindowSwitchService(Window window, GameStarter gameStarter, bool isEnabled)
     {
+        ArgumentNullException.ThrowIfNull(window);
         _gameStarter = gameStarter ?? throw new ArgumentNullException(nameof(gameStarter));
+        _windowHandle = WindowNative.GetWindowHandle(window);
+        _dispatcherQueue = window.DispatcherQueue;
+        _subclassProc = WindowSubclassProc;
+        _monitorTimer = _dispatcherQueue.CreateTimer();
+        _monitorTimer.Interval = PollInterval;
+        _monitorTimer.IsRepeating = true;
+        _monitorTimer.Tick += OnMonitorTick;
         _gameStarter.PropertyChanged += OnGameStarterPropertyChanged;
         SetEnabled(isEnabled);
     }
 
-    /// <summary>
-    /// Gets whether the service is currently waiting for the user to pick a window after cycling.
-    /// </summary>
-    public bool IsBrowsing
-    {
-        get
-        {
-            lock (_syncRoot)
-            {
-                return _isBrowsing;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Enables or disables Alt+`-based window cycling.
-    /// </summary>
     public void SetEnabled(bool isEnabled)
     {
-        lock (_syncRoot)
-        {
-            ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
-            bool effectiveEnabled = isEnabled && App.IsRunningAsAdministrator;
-            if (_isEnabled == effectiveEnabled)
-                return;
+        bool effectiveEnabled = isEnabled && App.IsRunningAsAdministrator;
+        if (_isEnabled == effectiveEnabled)
+            return;
 
-            _isEnabled = effectiveEnabled;
-            if (effectiveEnabled)
-            {
-                StartMonitor_NoLock();
-                return;
-            }
-
-            StopMonitor_NoLock();
-        }
+        _isEnabled = effectiveEnabled;
+        if (effectiveEnabled)
+            RefreshClients();
+        else
+            StopMonitoring();
     }
 
-    /// <summary>
-    /// Stops polling and resets the current cycle state.
-    /// </summary>
     public void Dispose()
     {
-        lock (_syncRoot)
-        {
-            if (_isDisposed)
-                return;
+        if (_isDisposed)
+            return;
 
-            _isDisposed = true;
-            _isEnabled = false;
-            _gameStarter.PropertyChanged -= OnGameStarterPropertyChanged;
-            StopMonitor_NoLock();
-        }
+        _isDisposed = true;
+        _gameStarter.PropertyChanged -= OnGameStarterPropertyChanged;
+        StopMonitoring();
+        _monitorTimer.Tick -= OnMonitorTick;
+
+        if (_isSubclassInstalled)
+            RemoveWindowSubclass(_windowHandle, _subclassProc, SubclassId);
     }
 
-    /// <summary>
-    /// GameStarter state changes may invalidate the current cycle target immediately.
-    /// </summary>
     private void OnGameStarterPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!string.Equals(e.PropertyName, nameof(GameStarter.ActiveClients), StringComparison.Ordinal) &&
-            !string.Equals(e.PropertyName, nameof(GameStarter.ActiveClientCount), StringComparison.Ordinal))
+        if (e.PropertyName == nameof(GameStarter.ActiveClients))
+        {
+            _dispatcherQueue.TryEnqueue(() =>
+                _ = SafeExecution.RunHandledAsync(RefreshClients, "WindowSwitchService.RefreshClients"));
+        }
+    }
+
+    private void RefreshClients()
+    {
+        if (!_isEnabled || _isDisposed)
+            return;
+
+        _activeClients = _gameStarter.ActiveClients
+            .Where(snapshot => snapshot.State == GameClientState.Running && snapshot.GameProcessId.HasValue)
+            .GroupBy(snapshot => snapshot.ClientIndex)
+            .Select(group => new SwitchClientTarget(group.Key, group.First().GameProcessId!.Value))
+            .OrderBy(target => target.ClientIndex)
+            .ToArray();
+
+        if (_activeClients.Length < 2)
+        {
+            StopMonitoring();
+            return;
+        }
+
+        if (_pendingActivation is { } pending && !_activeClients.Contains(pending.Target))
+            _pendingActivation = null;
+
+        if (!_isHotkeyRegistered)
+            StartMonitoring();
+    }
+
+    private void StartMonitoring()
+    {
+        if (!_isSubclassInstalled)
+        {
+            _isSubclassInstalled = SetWindowSubclass(_windowHandle, _subclassProc, SubclassId, 0);
+            if (!_isSubclassInstalled)
+            {
+                ReportHotkeyError("창 전환 단축키 메시지를 받을 수 없습니다.", "WindowSwitchService.SetWindowSubclass");
+                return;
+            }
+        }
+
+        _isHotkeyRegistered = RegisterHotKey(_windowHandle, HotkeyId, ModAlt | ModNoRepeat, VkOem3);
+        if (!_isHotkeyRegistered)
+        {
+            ReportHotkeyError("창 전환 단축키(Alt + 백틱)를 등록할 수 없습니다.", "WindowSwitchService.RegisterHotKey");
+            return;
+        }
+
+        Debug.WriteLine("WindowSwitchService: Alt+backtick registered.");
+        _wasCycleKeyDown = IsKeyDown(VkOem3);
+        _monitorTimer.Start();
+    }
+
+    private void StopMonitoring()
+    {
+        _monitorTimer.Stop();
+        if (_isHotkeyRegistered)
+        {
+            if (!UnregisterHotKey(_windowHandle, HotkeyId) && IsWindow(_windowHandle))
+                ReportHotkeyError("창 전환 단축키 등록을 해제할 수 없습니다.", "WindowSwitchService.UnregisterHotKey");
+
+            _isHotkeyRegistered = false;
+        }
+
+        _pendingPolledHotkey = null;
+        _lastPolledHotkeyTime = null;
+        _pendingActivation = null;
+        _currentClientIndex = null;
+        _lastForegroundWindow = IntPtr.Zero;
+    }
+
+    private static void ReportHotkeyError(string message, string context)
+    {
+        var error = new Win32Exception(Marshal.GetLastWin32Error());
+        _ = App.ExceptionHandler.ShowRecoverableAsync(new InvalidOperationException(message, error), context);
+    }
+
+    private nint WindowSubclassProc(nint hwnd, uint message, nint wParam, nint lParam, nuint subclassId, nint refData)
+    {
+        if (message == WmHotkey && wParam == HotkeyId)
+        {
+            try
+            {
+                if (_isHotkeyRegistered && !_isDisposed)
+                    OnRegisteredHotkey();
+            }
+            catch (Exception ex)
+            {
+                _ = App.ExceptionHandler.ShowRecoverableAsync(ex, "WindowSwitchService.WmHotkey");
+            }
+
+            return IntPtr.Zero;
+        }
+
+        return DefSubclassProc(hwnd, message, wParam, lParam);
+    }
+
+    private void OnRegisteredHotkey()
+    {
+        Debug.WriteLine("WindowSwitchService: WM_HOTKEY received.");
+        // A delayed WM_HOTKEY for an already handled press must not advance a second slot.
+        if (_lastPolledHotkeyTime is int polledAt &&
+            unchecked((uint)(polledAt - GetMessageTime())) <= LateHotkeyMessageWindowMilliseconds)
         {
             return;
         }
 
-        IReadOnlyDictionary<int, SwitchClientTarget> activeClients = GetSwitchableClients();
-        RefreshTrackedState(activeClients);
+        _pendingPolledHotkey = null;
+        _wasCycleKeyDown = IsKeyDown(VkOem3);
+        CycleToNextClient();
     }
 
-    /// <summary>
-    /// Polls the foreground window, active launched clients, and the Alt+` hotkey state.
-    /// </summary>
+    private void CycleToNextClient(nint? expectedForegroundWindow = null)
+    {
+        RefreshClients();
+        if (!_isHotkeyRegistered)
+            return;
+
+        nint foregroundWindow = GetStableForegroundWindow();
+        if (expectedForegroundWindow.HasValue && foregroundWindow != expectedForegroundWindow.Value)
+            return;
+
+        TrackForegroundWindow(foregroundWindow);
+
+        int current = Array.FindIndex(_activeClients, target => target.ClientIndex == _currentClientIndex);
+        SwitchClientTarget next = _activeClients[(current + 1) % _activeClients.Length];
+        if (!TryGetTopLevelWindow(next.ProcessId, out nint windowHandle))
+            return;
+
+        _pendingActivation = null;
+        if (!RequestForegroundWindow(foregroundWindow, windowHandle))
+        {
+            Debug.WriteLine("WindowSwitchService: could not request foreground activation.");
+            return;
+        }
+
+        // An activation request can complete after the call returns.
+        _pendingActivation = new PendingActivation(
+            next, windowHandle, foregroundWindow, Environment.TickCount64 + ActivationTimeoutMilliseconds);
+        ObserveActivation(GetStableForegroundWindow());
+    }
+
+    private bool RequestForegroundWindow(nint foregroundWindow, nint targetWindow)
+    {
+        if (SetForegroundWindow(targetWindow))
+            return true;
+
+        if (!ResolveClientIndex(foregroundWindow).HasValue || GetStableForegroundWindow() != foregroundWindow)
+            return false;
+
+        // Default processing of SC_HOTKEY activates the window in lParam. The active game's
+        // window can process the command when Windows denies our direct foreground request.
+        bool posted = PostMessageW(foregroundWindow, WmSysCommand, ScHotkey, targetWindow);
+        Debug.WriteLine($"WindowSwitchService: SC_HOTKEY posted to the foreground game: {posted}.");
+        return posted;
+    }
+
+    private void OnMonitorTick(DispatcherQueueTimer sender, object args)
+        => _ = SafeExecution.RunHandledAsync(PollWindowSwitchState, "WindowSwitchService.PollWindowSwitchState");
+
     private void PollWindowSwitchState()
     {
-        if (Interlocked.Exchange(ref _isPolling, 1) != 0)
+        if (!_isHotkeyRegistered)
             return;
 
-        try
-        {
-            if (!IsMonitoringEnabled())
-            {
-                ResetTransientState();
-                return;
-            }
-
-            IReadOnlyDictionary<int, SwitchClientTarget> activeClients = GetSwitchableClients();
-            RefreshTrackedState(activeClients);
-
-            nint foregroundWindow = GetStableForegroundWindow();
-            HandleForegroundWindowChange(foregroundWindow, activeClients);
-
-            bool isCycleKeyDown = IsKeyDown(VkOem3);
-            bool isLeftButtonDown = IsKeyDown(VkLButton);
-            bool shouldHandleHotkey;
-            bool shouldHandleLeftClick;
-            lock (_syncRoot)
-            {
-                shouldHandleHotkey = isCycleKeyDown && !_wasCycleKeyDown && IsAnyAltDown();
-                _wasCycleKeyDown = isCycleKeyDown;
-                shouldHandleLeftClick = isLeftButtonDown && !_wasLeftButtonDown;
-                _wasLeftButtonDown = isLeftButtonDown;
-            }
-
-            ArmBrowsingAfterCycleKeyRelease(isCycleKeyDown);
-
-            if (TryResolveBrowsingFromLeftClick(
-                    shouldHandleLeftClick,
-                    foregroundWindow,
-                    activeClients))
-            {
-                return;
-            }
-
-            if (!shouldHandleHotkey || HasDisallowedModifierKeyPressed() || activeClients.Count < 2)
-                return;
-
-            CycleToNextClient(activeClients, foregroundWindow);
-        }
-        finally
-        {
-            Volatile.Write(ref _isPolling, 0);
-        }
+        nint foregroundWindow = GetStableForegroundWindow();
+        TrackForegroundWindow(foregroundWindow);
+        ObserveActivation(foregroundWindow);
+        PollHotkey(foregroundWindow);
     }
 
-    private bool IsMonitoringEnabled()
+    private void PollHotkey(nint foregroundWindow)
     {
-        lock (_syncRoot)
+        bool isCycleKeyDown = IsKeyDown(VkOem3);
+        bool pressed = isCycleKeyDown && !_wasCycleKeyDown;
+        _wasCycleKeyDown = isCycleKeyDown;
+        if (pressed && IsAltOnlyDown() && ResolveClientIndex(foregroundWindow).HasValue)
         {
-            return _isEnabled && !_isDisposed;
-        }
-    }
-
-    private void StartMonitor_NoLock()
-    {
-        _monitorTimer ??= SafeExecution.StartHandledTimer(
-            PollWindowSwitchState,
-            TimeSpan.Zero,
-            PollInterval,
-            "WindowSwitchService.PollWindowSwitchState",
-            isFatal: false);
-    }
-
-    private void StopMonitor_NoLock()
-    {
-        _monitorTimer?.Dispose();
-        _monitorTimer = null;
-        _lastForegroundWindow = IntPtr.Zero;
-        _currentClientIndex = null;
-        SetBrowsingState_NoLock(isBrowsing: false, sourceWindowHandle: IntPtr.Zero, sourceClientIndex: null);
-        _wasLeftButtonDown = false;
-        _wasCycleKeyDown = false;
-    }
-
-    private void ResetTransientState()
-    {
-        lock (_syncRoot)
-        {
-            _lastForegroundWindow = IntPtr.Zero;
-            SetBrowsingState_NoLock(isBrowsing: false, sourceWindowHandle: IntPtr.Zero, sourceClientIndex: null);
-            _wasLeftButtonDown = false;
-            _wasCycleKeyDown = false;
-        }
-    }
-
-    private IReadOnlyDictionary<int, SwitchClientTarget> GetSwitchableClients()
-        => _gameStarter.ActiveClients
-            .Where(snapshot => snapshot.State == GameClientState.Running && snapshot.GameProcessId.HasValue)
-            .OrderBy(snapshot => snapshot.ClientIndex)
-            .GroupBy(snapshot => snapshot.ClientIndex)
-            .ToDictionary(
-                group => group.Key,
-                group =>
-                {
-                    GameClientActivitySnapshot snapshot = group.First();
-                    return new SwitchClientTarget(snapshot.ClientIndex, snapshot.GameProcessId!.Value);
-                });
-
-    private void HandleForegroundWindowChange(
-        nint foregroundWindow,
-        IReadOnlyDictionary<int, SwitchClientTarget> activeClients)
-    {
-        bool changed;
-        lock (_syncRoot)
-        {
-            changed = foregroundWindow != _lastForegroundWindow;
-            if (changed)
-                _lastForegroundWindow = foregroundWindow;
+            _pendingPolledHotkey = new PendingHotkey(
+                foregroundWindow, Environment.TickCount64 + HotkeyMessageWaitMilliseconds);
         }
 
-        if (!changed || foregroundWindow == IntPtr.Zero)
+        if (_pendingPolledHotkey is not { } pending)
             return;
 
-        int? clientIndex = ResolveClientIndexForWindow(foregroundWindow, activeClients);
-        if (!clientIndex.HasValue)
+        if (foregroundWindow != pending.SourceWindow)
+        {
+            _pendingPolledHotkey = null;
+            return;
+        }
+
+        if (Environment.TickCount64 < pending.Deadline)
             return;
 
-        lock (_syncRoot)
-        {
-            _currentClientIndex = clientIndex;
-        }
+        _pendingPolledHotkey = null;
+        _lastPolledHotkeyTime = Environment.TickCount;
+        Debug.WriteLine("WindowSwitchService: Alt+backtick detected by polling while a game was in the foreground.");
+        CycleToNextClient(pending.SourceWindow);
     }
 
-    private void RefreshTrackedState(IReadOnlyDictionary<int, SwitchClientTarget> activeClients)
+    private void TrackForegroundWindow(nint foregroundWindow)
     {
-        bool shouldExitBrowsing = activeClients.Count < 2;
+        if (foregroundWindow == _lastForegroundWindow)
+            return;
 
-        lock (_syncRoot)
-        {
-            if (_currentClientIndex.HasValue && !activeClients.ContainsKey(_currentClientIndex.Value))
-                _currentClientIndex = null;
-
-            if (_browsingSourceClientIndex.HasValue && !activeClients.ContainsKey(_browsingSourceClientIndex.Value))
-                shouldExitBrowsing = true;
-        }
-
-        if (shouldExitBrowsing)
-            SetBrowsingState(isBrowsing: false, sourceWindowHandle: IntPtr.Zero, sourceClientIndex: null);
+        _lastForegroundWindow = foregroundWindow;
+        _currentClientIndex = ResolveClientIndex(foregroundWindow) ?? _currentClientIndex;
     }
 
-    private void CycleToNextClient(
-        IReadOnlyDictionary<int, SwitchClientTarget> activeClients,
-        nint foregroundWindow)
+    private void ObserveActivation(nint foregroundWindow)
     {
-        int[] orderedClientIndices = activeClients.Keys.OrderBy(index => index).ToArray();
-        if (orderedClientIndices.Length < 2)
+        if (_pendingActivation is not { } pending)
             return;
 
-        int? currentClientIndex;
-        lock (_syncRoot)
+        if (foregroundWindow == pending.WindowHandle)
         {
-            currentClientIndex = _currentClientIndex;
+            _pendingActivation = null;
+            _currentClientIndex = pending.Target.ClientIndex;
+            _lastForegroundWindow = foregroundWindow;
+            Debug.WriteLine("WindowSwitchService: target is the foreground window.");
+            return;
         }
 
-        int currentPosition = currentClientIndex.HasValue
-            ? Array.IndexOf(orderedClientIndices, currentClientIndex.Value)
-            : -1;
-        int nextPosition = currentPosition >= 0
-            ? (currentPosition + 1) % orderedClientIndices.Length
-            : 0;
-        int nextClientIndex = orderedClientIndices[nextPosition];
-
-        if (!activeClients.TryGetValue(nextClientIndex, out SwitchClientTarget target))
-            return;
-
-        if (!TryGetTopLevelWindow(target.ProcessId, out nint windowHandle))
-            return;
-
-        if (!TryRaiseWindowToFront(windowHandle))
-            return;
-
-        lock (_syncRoot)
+        if (foregroundWindow != IntPtr.Zero && foregroundWindow != pending.SourceWindow)
         {
-            _currentClientIndex = nextClientIndex;
-            SetBrowsingState_NoLock(
-                isBrowsing: true,
-                sourceWindowHandle: foregroundWindow,
-                sourceClientIndex: ResolveClientIndexForWindowUnsafe(foregroundWindow, activeClients));
+            _pendingActivation = null;
+            return;
         }
 
-        BrowsingStateChanged?.Invoke(this, true);
+        if (Environment.TickCount64 < pending.Deadline)
+            return;
+
+        _pendingActivation = null;
+        Debug.WriteLine("WindowSwitchService: target did not become the foreground window.");
     }
 
-    private bool TryResolveBrowsingFromLeftClick(
-        bool shouldHandleLeftClick,
-        nint foregroundWindow,
-        IReadOnlyDictionary<int, SwitchClientTarget> activeClients)
+    private int? ResolveClientIndex(nint windowHandle)
     {
-        nint browsingSourceWindowHandle;
-        int? browsingSourceClientIndex;
-        int? resolvedForegroundClientIndex = null;
-
-        lock (_syncRoot)
-        {
-            if (!_isBrowsing)
-                return false;
-
-            if (!_isBrowsingArmed || !shouldHandleLeftClick)
-                return false;
-
-            browsingSourceWindowHandle = _browsingSourceWindowHandle;
-            browsingSourceClientIndex = _browsingSourceClientIndex;
-        }
-
-        if (TryGetStableWindowHandle(foregroundWindow, out nint stableForegroundWindow))
-            foregroundWindow = stableForegroundWindow;
-
-        if (foregroundWindow != IntPtr.Zero)
-            resolvedForegroundClientIndex = ResolveClientIndexForWindow(foregroundWindow, activeClients);
-
-        if (foregroundWindow != IntPtr.Zero && foregroundWindow == browsingSourceWindowHandle)
-        {
-            _ = TryRaiseWindowToFront(foregroundWindow);
-        }
-
-        if (resolvedForegroundClientIndex.HasValue)
-        {
-            lock (_syncRoot)
-            {
-                _currentClientIndex = resolvedForegroundClientIndex;
-            }
-        }
-        else if (foregroundWindow != IntPtr.Zero &&
-                 foregroundWindow == browsingSourceWindowHandle &&
-                 browsingSourceClientIndex.HasValue)
-        {
-            lock (_syncRoot)
-            {
-                _currentClientIndex = browsingSourceClientIndex;
-            }
-        }
-
-        SetBrowsingState(isBrowsing: false, sourceWindowHandle: IntPtr.Zero, sourceClientIndex: null);
-        return true;
-    }
-
-    private static int? ResolveClientIndexForWindow(
-        nint windowHandle,
-        IReadOnlyDictionary<int, SwitchClientTarget> activeClients)
-        => ResolveClientIndexForWindowUnsafe(windowHandle, activeClients);
-
-    private static int? ResolveClientIndexForWindowUnsafe(
-        nint windowHandle,
-        IReadOnlyDictionary<int, SwitchClientTarget> activeClients)
-    {
-        if (windowHandle == IntPtr.Zero)
+        if (windowHandle == IntPtr.Zero || GetWindowThreadProcessId(windowHandle, out int processId) == 0)
             return null;
 
-        _ = GetWindowThreadProcessId(windowHandle, out int processId);
-        if (processId <= 0)
-            return null;
-
-        foreach ((int clientIndex, SwitchClientTarget client) in activeClients)
+        foreach (SwitchClientTarget target in _activeClients)
         {
-            if (client.ProcessId == processId)
-                return clientIndex;
+            if (target.ProcessId == processId)
+                return target.ClientIndex;
         }
 
         return null;
     }
 
-    private void SetBrowsingState(bool isBrowsing, nint sourceWindowHandle, int? sourceClientIndex)
-    {
-        bool changed;
-        lock (_syncRoot)
-        {
-            changed = SetBrowsingState_NoLock(isBrowsing, sourceWindowHandle, sourceClientIndex);
-        }
-
-        if (changed)
-            BrowsingStateChanged?.Invoke(this, isBrowsing);
-    }
-
-    private bool SetBrowsingState_NoLock(bool isBrowsing, nint sourceWindowHandle, int? sourceClientIndex)
-    {
-        bool changed = _isBrowsing != isBrowsing;
-        _isBrowsing = isBrowsing;
-        _browsingSourceWindowHandle = sourceWindowHandle;
-        _browsingSourceClientIndex = sourceClientIndex;
-        _isBrowsingArmed = !isBrowsing;
-        return changed;
-    }
-
-    /// <summary>
-    /// Waits until the ` key is released so the Alt+` navigation chord itself does not resolve browsing.
-    /// </summary>
-    private void ArmBrowsingAfterCycleKeyRelease(bool isCycleKeyDown)
-    {
-        lock (_syncRoot)
-        {
-            if (!_isBrowsing || _isBrowsingArmed || isCycleKeyDown)
-                return;
-
-            // Treat the ` key release as the end of navigation input, not as the deciding input.
-            _isBrowsingArmed = true;
-        }
-    }
-
-    private static bool HasDisallowedModifierKeyPressed()
-        => IsAnyKeyDown(VkShift, 0xA0, 0xA1)
-           || IsAnyKeyDown(VkControl, 0xA2, 0xA3)
-           || IsKeyDown(VkLWin)
-           || IsKeyDown(VkRWin);
-
-    private static bool IsAnyAltDown()
-        => IsAnyKeyDown(VkMenu, VkLMenu, VkRMenu);
-
     private static bool IsKeyDown(int virtualKey)
         => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
 
-    private static bool IsAnyKeyDown(int key1, int key2, int key3)
-        => IsKeyDown(key1) || IsKeyDown(key2) || IsKeyDown(key3);
+    private static bool IsAltOnlyDown()
+        => IsKeyDown(VkMenu) && !IsKeyDown(VkShift) && !IsKeyDown(VkControl) &&
+           !IsKeyDown(VkLWin) && !IsKeyDown(VkRWin);
 
     private static bool TryGetTopLevelWindow(int processId, out nint windowHandle)
     {
@@ -475,45 +380,6 @@ public sealed partial class WindowSwitchService : IDisposable
 
         windowHandle = resolvedWindowHandle;
         return windowHandle != IntPtr.Zero;
-    }
-
-    private static bool TryRaiseWindowToFront(nint windowHandle)
-    {
-        if (!TryGetStableWindowHandle(windowHandle, out nint stableWindowHandle))
-            return false;
-
-        if (!SetWindowPos(
-                stableWindowHandle,
-                HwndTopMost,
-                0,
-                0,
-                0,
-                0,
-                SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder))
-        {
-            return false;
-        }
-
-        if (!SetWindowPos(
-                stableWindowHandle,
-                HwndNoTopMost,
-                0,
-                0,
-                0,
-                0,
-                SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder))
-        {
-            return false;
-        }
-
-        return SetWindowPos(
-            stableWindowHandle,
-            HwndTop,
-            0,
-            0,
-            0,
-            0,
-            SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder);
     }
 
     private static nint GetStableForegroundWindow()
@@ -541,6 +407,40 @@ public sealed partial class WindowSwitchService : IDisposable
 
     private readonly record struct SwitchClientTarget(int ClientIndex, int ProcessId);
 
+    private readonly record struct PendingHotkey(nint SourceWindow, long Deadline);
+
+    private readonly record struct PendingActivation(
+        SwitchClientTarget Target, nint WindowHandle, nint SourceWindow, long Deadline);
+
+    private delegate nint SubclassProc(nint hwnd, uint message, nint wParam, nint lParam, nuint subclassId, nint refData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(nint hwnd, SubclassProc callback, nuint subclassId, nint refData);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(nint hwnd, SubclassProc callback, nuint subclassId);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(nint hwnd, uint message, nint wParam, nint lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint virtualKey);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnregisterHotKey(nint hwnd, int id);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(nint hwnd);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
+
     private delegate bool EnumWindowsProc(nint hwnd, nint lParam);
 
     [DllImport("user32.dll")]
@@ -548,6 +448,9 @@ public sealed partial class WindowSwitchService : IDisposable
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessageTime();
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint hWnd, out int lpdwProcessId);
@@ -573,15 +476,4 @@ public sealed partial class WindowSwitchService : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindow(nint hWnd);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(
-        nint hWnd,
-        nint hWndInsertAfter,
-        int x,
-        int y,
-        int cx,
-        int cy,
-        uint uFlags);
 }
