@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <PackageReference Include="HtmlAgilityPack" />
+    <ProjectReference Include="..\..\GersangStation.Shared\GersangStation.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>

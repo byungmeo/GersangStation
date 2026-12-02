@@ -23,8 +23,7 @@ Applies to WinUI launch, client install/patch/clone, and game-window behavior. R
 
 ## Game-window control
 
-- WinUI mouse confinement and the first window-switch mode currently require administrator execution. This is a host policy, not a shared-engine requirement.
+- WinUI mouse confinement and window switching require administrator execution under the WinUI host policy.
 - `ClipMouseService` uses shared defaults and follows the active game window. Engine safety and adapter validation are in the [shared contract](../../GersangStation.Shared/README.md).
-- When the feature is enabled and at least two launch slots are running, `WindowSwitchService` registers Alt + backtick with `MOD_NOREPEAT`. It activates the next slot's visible, non-minimized top-level window directly from the `WM_HOTKEY` handler.
-- While a tracked game is in the foreground, key-state polling can detect Alt + backtick when the registered message does not arrive. Both paths request activation and confirm the resulting foreground window.
-- When Windows rejects direct activation, the service can post `SC_HOTKEY` to the active tracked game, with the next game window as the activation target. The command relies on the game's default system-message handling.
+- WinUI persists the selected mode and both modes' shortcuts together. First use defaults to 1-key mode with Alt + backtick. The 3-key defaults are Alt + 1, Alt + 2, and Alt + 3 for the corresponding launch slots.
+- The shared [window-switching engine](../../GersangStation.Shared/README.md#window-switching) manages registration and activation. WinUI releases global shortcuts while its editor captures and validates a key combination.

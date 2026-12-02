@@ -1,16 +1,23 @@
 using Core;
+using Core.Models;
 using GersangStation.Diagnostics;
 using GersangStation.Services;
+using GersangStation.Shared.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using System;
+using System.Threading;
 using Windows.System;
+using WindowSwitchService = GersangStation.Services.WindowSwitchService;
 
 namespace GersangStation.Main.Setting;
 
 public sealed partial class GameExtensionSettingPage : Page
 {
     private bool _isInitializing;
+    private bool _updatingWindowSwitchMode;
+    private WindowSwitchSettings? _windowSwitchSettings;
+    private CancellationTokenSource? _captureCancellation;
 
     /// <summary>
     /// 저장된 부가기능 활성화 상태와 관리자 권한 제한을 토글 초기값에 반영합니다.
@@ -23,6 +30,17 @@ public sealed partial class GameExtensionSettingPage : Page
         ToggleSwitch_MouseConfinement.IsEnabled = App.IsRunningAsAdministrator;
         ToggleSwitch_WindowSwitching.IsOn = App.IsRunningAsAdministrator && AppDataManager.IsWindowSwitchingEnabled;
         ToggleSwitch_WindowSwitching.IsEnabled = App.IsRunningAsAdministrator;
+        try
+        {
+            _windowSwitchSettings = AppDataManager.WindowSwitchPreferences;
+        }
+        catch (Exception ex)
+        {
+            TextBlock_WindowSwitchError.Text = "저장된 창 전환 설정을 불러오지 못했습니다.";
+            TextBlock_WindowSwitchError.Visibility = Visibility.Visible;
+            App.ExceptionHandler.RecordRecoverable(ex, "GameExtensionSettingPage.LoadWindowSwitchPreferences");
+        }
+        Unloaded += (_, _) => _captureCancellation?.Cancel();
         UpdateClipMouseUiState();
         UpdateWindowSwitchUiState();
         _isInitializing = false;
@@ -74,6 +92,114 @@ public sealed partial class GameExtensionSettingPage : Page
 
         Panel_WindowSwitchAdminWarning.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
         SettingsExpander_WindowSwitching.IsExpanded = isWindowSwitchOn;
+        RefreshWindowSwitchOptions();
+    }
+
+    private void RefreshWindowSwitchOptions()
+    {
+        bool canEdit = ToggleSwitch_WindowSwitching.IsOn && _windowSwitchSettings is not null;
+        Card_WindowSwitchMode.IsEnabled = canEdit;
+        Card_CycleHotkey.IsEnabled = canEdit;
+        Card_Client1Hotkey.IsEnabled = canEdit;
+        Card_Client2Hotkey.IsEnabled = canEdit;
+        Card_Client3Hotkey.IsEnabled = canEdit;
+        if (_windowSwitchSettings is not { } settings)
+            return;
+
+        bool direct = settings.Mode == WindowSwitchMode.Direct;
+        _updatingWindowSwitchMode = true;
+        ComboBox_WindowSwitchMode.SelectedIndex = direct ? 1 : 0;
+        _updatingWindowSwitchMode = false;
+        Card_CycleHotkey.Visibility = direct ? Visibility.Collapsed : Visibility.Visible;
+        Card_Client1Hotkey.Visibility = Card_Client2Hotkey.Visibility = Card_Client3Hotkey.Visibility =
+            direct ? Visibility.Visible : Visibility.Collapsed;
+        Card_CycleHotkey.Description = settings.CycleHotkey.ToString();
+        Card_Client1Hotkey.Description = settings.Client1Hotkey.ToString();
+        Card_Client2Hotkey.Description = settings.Client2Hotkey.ToString();
+        Card_Client3Hotkey.Description = settings.Client3Hotkey.ToString();
+    }
+
+    private void ComboBox_WindowSwitchMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingWindowSwitchMode || _windowSwitchSettings is not { } settings ||
+            ComboBox_WindowSwitchMode.SelectedIndex is not (0 or 1))
+        {
+            return;
+        }
+
+        WindowSwitchMode mode = ComboBox_WindowSwitchMode.SelectedIndex == 0 ? WindowSwitchMode.Cycle : WindowSwitchMode.Direct;
+        if (settings.Mode == mode)
+            return;
+
+        string? error = SaveWindowSwitchSettings(settings with { Mode = mode });
+        TextBlock_WindowSwitchError.Text = error ?? string.Empty;
+        TextBlock_WindowSwitchError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+        RefreshWindowSwitchOptions();
+    }
+
+    private async void ChangeHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        if (_captureCancellation is not null || _windowSwitchSettings is not { } settings ||
+            App.CurrentWindow is not MainWindow mainWindow || XamlRoot is not { } xamlRoot)
+        {
+            return;
+        }
+
+        int? clientIndex = sender is Button { Tag: string tag } && int.TryParse(tag, out int index) ? index : null;
+        string title = clientIndex is int slot ? $"{slot + 1}번 클라이언트 단축키 변경" : "창 전환 단축키 변경";
+        WindowSwitchService switchService = mainWindow.WindowSwitchService;
+
+        await SafeExecution.RunHandledAsync(async () =>
+        {
+            using CancellationTokenSource cancellation = new();
+            _captureCancellation = cancellation;
+            try
+            {
+                WindowSwitchHotkeyDialog dialog = new(xamlRoot, switchService, title, hotkey =>
+                {
+                    WindowSwitchSettings updated = settings.WithHotkey(clientIndex, hotkey);
+                    if (!updated.IsValid())
+                        return "다른 클라이언트에 이미 지정된 단축키입니다.";
+                    if (!switchService.TryCheckHotkey(hotkey, out int errorCode))
+                    {
+                        return errorCode == 1409
+                            ? $"‘{hotkey}’은(는) Windows 또는 다른 앱에서 사용 중입니다."
+                            : $"‘{hotkey}’ 조합을 등록할 수 없습니다. (Windows 오류 {errorCode})";
+                    }
+                    return SaveWindowSwitchSettings(updated);
+                });
+
+                try
+                {
+                    await dialog.ShowManagedAsync(cancellation.Token);
+                }
+                finally
+                {
+                    dialog.StopCapture();
+                }
+
+                RefreshWindowSwitchOptions();
+            }
+            finally
+            {
+                _captureCancellation = null;
+            }
+        }, "GameExtensionSettingPage.ChangeHotkey");
+    }
+
+    private string? SaveWindowSwitchSettings(WindowSwitchSettings settings)
+    {
+        try
+        {
+            AppDataManager.WindowSwitchPreferences = settings;
+            _windowSwitchSettings = settings;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            App.ExceptionHandler.RecordRecoverable(ex, "GameExtensionSettingPage.SaveWindowSwitchPreferences");
+            return "창 전환 설정을 저장하지 못했습니다.";
+        }
     }
 
     /// <summary>

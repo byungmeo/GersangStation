@@ -59,7 +59,7 @@
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
                             <TextBlock
-                                Text="게임을 2개 이상 실행한 상태에서 Alt + &#x60;를 누르면 1번, 2번, 3번 실행 버튼 순서대로 게임 창을 위로 순환시킵니다."
+                                Text="단축키로 게임 창을 순환하거나 실행 번호에 해당하는 창으로 바로 전환합니다."
                                 TextWrapping="WrapWholeWords" />
                             <StackPanel
                                 x:Name="Panel_WindowSwitchAdminWarning"
@@ -75,6 +75,11 @@
                                     Click="HyperlinkButton_ClipMouseAdminHelp_Click"
                                     Content="도움말 보기" />
                             </StackPanel>
+                            <TextBlock
+                                x:Name="TextBlock_WindowSwitchError"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                TextWrapping="WrapWholeWords"
+                                Visibility="Collapsed" />
                         </StackPanel>
                     </toolkit:SettingsExpander.Description>
                     <ToggleSwitch
@@ -84,10 +89,42 @@
                         OnContent="활성화"
                         Toggled="ToggleSwitch_WindowSwitching_Toggled" />
                     <toolkit:SettingsExpander.Items>
-                        <toolkit:SettingsCard
-                            Description="현재 단축키는 Alt + &#x60; 고정입니다. 창 탐색 중에는 마우스 가두기가 잠시 해제되고, 좌클릭으로 창을 결정하면 탐색이 끝납니다."
-                            Header="창 전환 단축키"
-                            IsEnabled="{x:Bind ToggleSwitch_WindowSwitching.IsOn, Mode=OneWay}" />
+                        <toolkit:SettingsCard x:Name="Card_WindowSwitchMode" Header="창 전환 모드">
+                            <ComboBox
+                                x:Name="ComboBox_WindowSwitchMode"
+                                AutomationProperties.Name="창 전환 모드"
+                                SelectionChanged="ComboBox_WindowSwitchMode_SelectionChanged">
+                                <ComboBoxItem Content="1-key 모드 (순환)" />
+                                <ComboBoxItem Content="3-key 모드 (개별 전환)" />
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="Card_CycleHotkey" Header="창 전환 단축키">
+                            <Button
+                                AutomationProperties.Name="창 전환 순환 단축키 변경"
+                                Click="ChangeHotkey_Click"
+                                Content="변경" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="Card_Client1Hotkey" Header="창 전환 단축키 · 1번 클라이언트" Visibility="Collapsed">
+                            <Button
+                                AutomationProperties.Name="1번 클라이언트 단축키 변경"
+                                Click="ChangeHotkey_Click"
+                                Content="변경"
+                                Tag="0" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="Card_Client2Hotkey" Header="창 전환 단축키 · 2번 클라이언트" Visibility="Collapsed">
+                            <Button
+                                AutomationProperties.Name="2번 클라이언트 단축키 변경"
+                                Click="ChangeHotkey_Click"
+                                Content="변경"
+                                Tag="1" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="Card_Client3Hotkey" Header="창 전환 단축키 · 3번 클라이언트" Visibility="Collapsed">
+                            <Button
+                                AutomationProperties.Name="3번 클라이언트 단축키 변경"
+                                Click="ChangeHotkey_Click"
+                                Content="변경"
+                                Tag="2" />
+                        </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
             </StackPanel>
