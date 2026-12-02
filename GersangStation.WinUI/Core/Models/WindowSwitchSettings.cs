@@ -15,12 +15,14 @@ public sealed record WindowSwitchSettings(
     WindowSwitchHotkey Client2Hotkey,
     WindowSwitchHotkey Client3Hotkey)
 {
+    public bool GameForegroundOnly { get; init; }
+
     public static WindowSwitchSettings Default { get; } = new(
         WindowSwitchMode.Cycle,
         new(WindowSwitchModifiers.Alt, 0xC0),
-        new(WindowSwitchModifiers.Alt, '1'),
-        new(WindowSwitchModifiers.Alt, '2'),
-        new(WindowSwitchModifiers.Alt, '3'));
+        new(WindowSwitchModifiers.Alt, '3'),
+        new(WindowSwitchModifiers.Alt, '4'),
+        new(WindowSwitchModifiers.Alt, '5'));
 
     public bool IsValid() =>
         Mode is WindowSwitchMode.Cycle or WindowSwitchMode.Direct &&

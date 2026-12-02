@@ -35,3 +35,5 @@ Geometry and cursor reads/writes use a consistent per-monitor-aware DPI context.
 A binding with no client index cycles available windows in slot order once two clients are running. Individual bindings use zero-based slot indices and register when their client is running. `SetSuspended` releases the registrations during shortcut capture. `TryCheckHotkey` checks a proposed shortcut against Windows, and supplied diagnostics report native registration and lifecycle failures to the host.
 
 The engine handles `WM_HOTKEY` and polls the configured keys while a tracked game has focus. Activation first requests `SetForegroundWindow`. If Windows rejects it, `SC_HOTKEY` asks the active game window to activate the next target through default window-message handling. The engine checks the resulting foreground window.
+
+`SetGameForegroundOnly(true)` uses key-state polling while a tracked game is active and leaves those shortcuts unregistered globally.

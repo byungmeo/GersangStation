@@ -1,6 +1,7 @@
 using GersangStation.Diagnostics;
 using GersangStation.Shared.Input;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -21,8 +22,8 @@ internal sealed class WindowSwitchHotkeyDialog : AppContentDialog
     private readonly WindowSwitchService _switchService;
     private readonly Func<WindowSwitchHotkey, string?> _save;
     private readonly DispatcherQueueTimer _timer;
-    private readonly TextBlock _pressed = new() { Text = "입력 중인 키 없음", TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _candidateText = new() { Text = "저장할 단축키 없음", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _pressed = new() { Text = "없음", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _candidateText = new() { Text = "없음", TextWrapping = TextWrapping.Wrap };
     private readonly InfoBar _error = new() { Severity = InfoBarSeverity.Error, IsClosable = false };
     private readonly List<int> _pressedKeys = [];
     private WindowSwitchHotkey? _candidate;
@@ -41,6 +42,7 @@ internal sealed class WindowSwitchHotkeyDialog : AppContentDialog
         XamlRoot = xamlRoot;
         Title = title;
         PrimaryButtonText = "저장";
+        PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
         CloseButtonText = "취소";
         DefaultButton = ContentDialogButton.None;
         IsPrimaryButtonEnabled = false;
@@ -51,8 +53,8 @@ internal sealed class WindowSwitchHotkeyDialog : AppContentDialog
             Text = "Ctrl, Alt, Shift 중 하나 이상과 다른 키 하나를 함께 누르세요.",
             TextWrapping = TextWrapping.Wrap
         });
-        content.Children.Add(_pressed);
-        content.Children.Add(_candidateText);
+        content.Children.Add(CreateShortcutReadout("입력 중인 키", _pressed));
+        content.Children.Add(CreateShortcutReadout("저장할 단축키", _candidateText));
         content.Children.Add(_error);
         Content = content;
 
@@ -69,6 +71,14 @@ internal sealed class WindowSwitchHotkeyDialog : AppContentDialog
         PrimaryButtonClick += SaveHotkey;
         PreviewKeyDown += ObserveKeyEvent;
         PreviewKeyUp += ObserveKeyEvent;
+    }
+
+    private static StackPanel CreateShortcutReadout(string heading, TextBlock shortcut)
+    {
+        StackPanel readout = new() { Spacing = 4 };
+        readout.Children.Add(new TextBlock { Text = heading, FontWeight = FontWeights.SemiBold });
+        readout.Children.Add(shortcut);
+        return readout;
     }
 
     internal void StopCapture()
@@ -97,7 +107,7 @@ internal sealed class WindowSwitchHotkeyDialog : AppContentDialog
             _ready = false;
             _lastModifiers = WindowSwitchModifiers.None;
             _pressedKeys.Clear();
-            _pressed.Text = "입력 중인 키 없음";
+            _pressed.Text = "없음";
             return;
         }
 
@@ -127,8 +137,8 @@ internal sealed class WindowSwitchHotkeyDialog : AppContentDialog
         foreach (int key in keys[..count])
             _pressedKeys.Add(key);
         _pressed.Text = modifiers != WindowSwitchModifiers.None || count != 0
-            ? $"입력 중 {WindowSwitchHotkey.FormatKeys(modifiers, _pressedKeys)}"
-            : "입력 중인 키 없음";
+            ? WindowSwitchHotkey.FormatKeys(modifiers, _pressedKeys)
+            : "없음";
 
         if (count == 0 || releasingModifiers)
         {
@@ -141,14 +151,14 @@ internal sealed class WindowSwitchHotkeyDialog : AppContentDialog
         if (count != 1 || !hotkey.IsValid)
         {
             _candidate = null;
-            _candidateText.Text = "저장할 단축키 없음";
+            _candidateText.Text = "없음";
             IsPrimaryButtonEnabled = false;
             ShowError(count > 1 ? "Ctrl, Alt, Shift를 제외한 키는 하나만 누르세요." : "사용할 수 없는 키 조합입니다.");
             return;
         }
 
         _candidate = hotkey;
-        _candidateText.Text = $"저장할 단축키 {hotkey}";
+        _candidateText.Text = hotkey.ToString();
         IsPrimaryButtonEnabled = true;
         ShowError(null);
     }

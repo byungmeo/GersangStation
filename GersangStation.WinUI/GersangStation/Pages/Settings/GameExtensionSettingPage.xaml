@@ -59,7 +59,7 @@
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
                             <TextBlock
-                                Text="단축키로 게임 창을 순환하거나 실행 번호에 해당하는 창으로 바로 전환합니다."
+                                Text="설정한 단축키로 게임 창을 전환합니다."
                                 TextWrapping="WrapWholeWords" />
                             <StackPanel
                                 x:Name="Panel_WindowSwitchAdminWarning"
@@ -89,6 +89,17 @@
                         OnContent="활성화"
                         Toggled="ToggleSwitch_WindowSwitching_Toggled" />
                     <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard
+                            x:Name="Card_GameForegroundOnly"
+                            Description="활성화하면 거상 게임 창이 활성화된 동안에만 창 전환 단축키를 인식합니다."
+                            Header="게임 창에서만 단축키 사용">
+                            <ToggleSwitch
+                                x:Name="ToggleSwitch_GameForegroundOnly"
+                                AutomationProperties.Name="게임 창에서만 단축키 사용"
+                                OffContent="비활성화"
+                                OnContent="활성화"
+                                Toggled="ToggleSwitch_GameForegroundOnly_Toggled" />
+                        </toolkit:SettingsCard>
                         <toolkit:SettingsCard x:Name="Card_WindowSwitchMode" Header="창 전환 모드">
                             <ComboBox
                                 x:Name="ComboBox_WindowSwitchMode"
@@ -124,6 +135,15 @@
                                 Click="ChangeHotkey_Click"
                                 Content="변경"
                                 Tag="2" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="게임에서 사용되는 주요 단축키 목록">
+                            <toolkit:SettingsCard.Description>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Alt + 1, Alt + 2 (비전투 시 퀵슬롯 단축키)" TextWrapping="WrapWholeWords" />
+                                    <TextBlock Text="Ctrl + &#x60;, Ctrl + 1, Ctrl + 2 ~ Ctrl + = (전투 중 부대지정 단축키)" TextWrapping="WrapWholeWords" />
+                                    <TextBlock Text="상기된 단축키는 설정 후 사용 시 게임 플레이를 방해할 수 있습니다." TextWrapping="WrapWholeWords" />
+                                </StackPanel>
+                            </toolkit:SettingsCard.Description>
                         </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>

@@ -83,6 +83,7 @@ public sealed class WindowSwitchService : IDisposable
 
     private void ApplyPreferences(WindowSwitchSettings preferences)
     {
+        _engine.SetGameForegroundOnly(preferences.GameForegroundOnly);
         RefreshClients();
         _engine.SetBindings(preferences.GetBindings());
     }

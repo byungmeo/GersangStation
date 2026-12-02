@@ -38,13 +38,15 @@ public sealed class WindowSwitchService : IDisposable
     private readonly IProgress<WindowSwitchDiagnostic>? _diagnostics;
     private readonly SubclassProc _subclassProc;
     private GCHandle _subclassLifetime;
-    private readonly Dictionary<int, Registration> _registrations = [];
+    private readonly Dictionary<int, HotkeyState> _hotkeys = [];
     private readonly HashSet<int> _nativeHotkeyIds = [];
     private WindowSwitchBinding[] _bindings = [];
     private WindowSwitchBinding[] _eligibleBindings = [];
     private WindowSwitchClient[] _clients = [];
     private bool _enabled;
     private bool _suspended;
+    private bool _gameForegroundOnly;
+    private bool _needsGameKeySample;
     private bool _timerRunning;
     private bool _disposed;
     private nint _lastForegroundWindow;
@@ -89,6 +91,17 @@ public sealed class WindowSwitchService : IDisposable
 
         _suspended = suspended;
         UpdateMonitoring();
+    }
+
+    /// <summary>Uses local key-state polling only while a tracked game window is in the foreground.</summary>
+    public void SetGameForegroundOnly(bool enabled)
+    {
+        CheckAccess();
+        if (_gameForegroundOnly == enabled)
+            return;
+
+        _gameForegroundOnly = enabled;
+        UpdateMonitoring(force: true);
     }
 
     /// <summary>Sets one cycling binding or a set of individual client bindings.</summary>
@@ -139,7 +152,7 @@ public sealed class WindowSwitchService : IDisposable
             throw new ArgumentException("Invalid window switch shortcut.", nameof(hotkey));
 
         errorCode = 0;
-        if (_registrations.Values.Any(registration => registration.Binding.Hotkey == hotkey))
+        if (!_gameForegroundOnly && _hotkeys.Values.Any(state => state.Binding.Hotkey == hotkey))
             return true;
 
         if (_nativeHotkeyIds.Contains(ProbeHotkeyId) && !TryUnregisterHotkey(ProbeHotkeyId, out errorCode))
@@ -164,7 +177,7 @@ public sealed class WindowSwitchService : IDisposable
         }
     }
 
-    private void UpdateMonitoring()
+    private void UpdateMonitoring(bool force = false)
     {
         WindowSwitchBinding[] eligible = _enabled && !_suspended
             ? _bindings.Where(binding => binding.ClientIndex is int clientIndex
@@ -172,7 +185,7 @@ public sealed class WindowSwitchService : IDisposable
                 : _clients.Length >= 2).ToArray()
             : [];
 
-        if (eligible.SequenceEqual(_eligibleBindings))
+        if (!force && eligible.SequenceEqual(_eligibleBindings))
             return;
 
         ResetMonitoring();
@@ -184,16 +197,17 @@ public sealed class WindowSwitchService : IDisposable
         {
             int id = FirstHotkeyId + index;
             WindowSwitchBinding binding = eligible[index];
-            if (!TryRegisterHotkey(id, binding.Hotkey, out int errorCode))
+            if (!_gameForegroundOnly && !TryRegisterHotkey(id, binding.Hotkey, out int errorCode))
             {
                 Report("RegisterHotKey", new Win32Exception(errorCode, $"Could not register {binding.Hotkey} (Win32 {errorCode})."));
                 continue;
             }
 
-            _registrations.Add(id, new Registration(binding));
+            bool isKeyDown = !_gameForegroundOnly && WindowSwitchHotkey.IsKeyDown(binding.Hotkey.Key);
+            _hotkeys.Add(id, new HotkeyState(binding, isKeyDown));
         }
 
-        if (_registrations.Count == 0)
+        if (_hotkeys.Count == 0)
             return;
 
         _timerRunning = SetTimer(_window, TimerId, PollIntervalMilliseconds, 0) != 0;
@@ -252,8 +266,9 @@ public sealed class WindowSwitchService : IDisposable
         }
 
         _pendingActivation = null;
+        _needsGameKeySample = _gameForegroundOnly;
         _eligibleBindings = [];
-        _registrations.Clear();
+        _hotkeys.Clear();
         foreach (int id in _nativeHotkeyIds.ToArray())
         {
             if (!TryUnregisterHotkey(id, out int errorCode) && IsWindow(_window))
@@ -273,9 +288,10 @@ public sealed class WindowSwitchService : IDisposable
                 if (_subclassLifetime.IsAllocated)
                     _subclassLifetime.Free();
             }
-            else if (message == WmHotkey && _registrations.TryGetValue((int)wParam, out Registration? registration))
+            else if (message == WmHotkey && !_gameForegroundOnly &&
+                _hotkeys.TryGetValue((int)wParam, out HotkeyState? state))
             {
-                OnRegisteredHotkey(registration, unchecked((uint)lParam));
+                OnRegisteredHotkey(state, unchecked((uint)lParam));
                 return 0;
             }
             else if (message == WmTimer && wParam == TimerId && _timerRunning)
@@ -293,24 +309,24 @@ public sealed class WindowSwitchService : IDisposable
         return DefSubclassProc(hwnd, message, wParam, lParam);
     }
 
-    private void OnRegisteredHotkey(Registration registration, uint keyData)
+    private void OnRegisteredHotkey(HotkeyState state, uint keyData)
     {
-        WindowSwitchHotkey hotkey = registration.Binding.Hotkey;
+        WindowSwitchHotkey hotkey = state.Binding.Hotkey;
         int messageTime = GetMessageTime();
         if ((int)(keyData >> 16) != hotkey.Key || (keyData & 0xF) != (uint)hotkey.Modifiers ||
-            unchecked(messageTime - registration.RegisteredAt) < 0 ||
-            (registration.LastPolledTime is int polledAt &&
+            unchecked(messageTime - state.RegisteredAt) < 0 ||
+            (state.LastPolledTime is int polledAt &&
                 unchecked((uint)(polledAt - messageTime)) <= LateHotkeyMessageWindowMilliseconds))
         {
             return;
         }
 
-        registration.PolledPress = null;
+        state.PolledPress = null;
         bool isKeyDown = WindowSwitchHotkey.IsKeyDown(hotkey.Key);
-        foreach (Registration sameKey in _registrations.Values.Where(item => item.Binding.Hotkey.Key == hotkey.Key))
+        foreach (HotkeyState sameKey in _hotkeys.Values.Where(item => item.Binding.Hotkey.Key == hotkey.Key))
             sameKey.WasKeyDown = isKeyDown;
 
-        SwitchWindow(registration.Binding, GetStableForegroundWindow());
+        SwitchWindow(state.Binding, GetStableForegroundWindow());
     }
 
     private void Poll()
@@ -320,35 +336,47 @@ public sealed class WindowSwitchService : IDisposable
         ObserveActivation(foreground);
 
         bool isGameForeground = ResolveClientIndex(foreground).HasValue;
+        if (_gameForegroundOnly && !isGameForeground)
+        {
+            // Sample held keys on return without treating them as new presses.
+            _needsGameKeySample = true;
+            return;
+        }
+
         WindowSwitchModifiers modifiers = isGameForeground ? WindowSwitchHotkey.ReadModifiers() : WindowSwitchModifiers.None;
         long now = Environment.TickCount64;
-        foreach (Registration registration in _registrations.Values)
+        foreach (HotkeyState state in _hotkeys.Values)
         {
-            WindowSwitchHotkey hotkey = registration.Binding.Hotkey;
+            WindowSwitchHotkey hotkey = state.Binding.Hotkey;
             bool isKeyDown = WindowSwitchHotkey.IsKeyDown(hotkey.Key);
-            if (isKeyDown && !registration.WasKeyDown && isGameForeground && modifiers == hotkey.Modifiers)
-                registration.PolledPress = new PolledPress(foreground, now + HotkeyMessageWaitMilliseconds);
+            if (!_needsGameKeySample && isKeyDown && !state.WasKeyDown &&
+                isGameForeground && modifiers == hotkey.Modifiers)
+            {
+                int wait = _gameForegroundOnly ? 0 : HotkeyMessageWaitMilliseconds;
+                state.PolledPress = new PolledPress(foreground, now + wait);
+            }
 
-            registration.WasKeyDown = isKeyDown;
-            if (registration.PolledPress is not { } pending)
+            state.WasKeyDown = isKeyDown;
+            if (state.PolledPress is not { } pending)
                 continue;
 
             if (!isGameForeground || foreground != pending.Window)
             {
-                registration.PolledPress = null;
+                state.PolledPress = null;
                 continue;
             }
 
             if (now < pending.Deadline)
                 continue;
 
-            registration.PolledPress = null;
+            state.PolledPress = null;
             if (GetStableForegroundWindow() != foreground)
                 continue;
 
-            registration.LastPolledTime = Environment.TickCount;
-            SwitchWindow(registration.Binding, foreground);
+            state.LastPolledTime = Environment.TickCount;
+            SwitchWindow(state.Binding, foreground);
         }
+        _needsGameKeySample = false;
     }
 
     private void SwitchWindow(WindowSwitchBinding binding, nint foreground)
@@ -390,6 +418,9 @@ public sealed class WindowSwitchService : IDisposable
 
     private bool RequestForegroundWindow(nint foreground, nint target)
     {
+        if (_gameForegroundOnly && (!ResolveClientIndex(foreground).HasValue || GetStableForegroundWindow() != foreground))
+            return false;
+
         if (SetForegroundWindow(target))
             return true;
 
@@ -502,11 +533,11 @@ public sealed class WindowSwitchService : IDisposable
         }
     }
 
-    private sealed class Registration(WindowSwitchBinding binding)
+    private sealed class HotkeyState(WindowSwitchBinding binding, bool isKeyDown)
     {
         public WindowSwitchBinding Binding { get; } = binding;
         public int RegisteredAt { get; } = Environment.TickCount;
-        public bool WasKeyDown { get; set; } = WindowSwitchHotkey.IsKeyDown(binding.Hotkey.Key);
+        public bool WasKeyDown { get; set; } = isKeyDown;
         public PolledPress? PolledPress { get; set; }
         public int? LastPolledTime { get; set; }
     }

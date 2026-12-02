@@ -15,7 +15,7 @@ namespace GersangStation.Main.Setting;
 public sealed partial class GameExtensionSettingPage : Page
 {
     private bool _isInitializing;
-    private bool _updatingWindowSwitchMode;
+    private bool _updatingWindowSwitchControls;
     private WindowSwitchSettings? _windowSwitchSettings;
     private CancellationTokenSource? _captureCancellation;
 
@@ -98,6 +98,7 @@ public sealed partial class GameExtensionSettingPage : Page
     private void RefreshWindowSwitchOptions()
     {
         bool canEdit = ToggleSwitch_WindowSwitching.IsOn && _windowSwitchSettings is not null;
+        Card_GameForegroundOnly.IsEnabled = canEdit;
         Card_WindowSwitchMode.IsEnabled = canEdit;
         Card_CycleHotkey.IsEnabled = canEdit;
         Card_Client1Hotkey.IsEnabled = canEdit;
@@ -107,9 +108,13 @@ public sealed partial class GameExtensionSettingPage : Page
             return;
 
         bool direct = settings.Mode == WindowSwitchMode.Direct;
-        _updatingWindowSwitchMode = true;
+        Card_WindowSwitchMode.Description = direct
+            ? "1,2,3클라 게임 창 각각에 단축키를 설정하여 자유롭게 전환합니다."
+            : "하나의 단축키로 최대 3개의 게임 창을 순서대로 전환합니다.";
+        _updatingWindowSwitchControls = true;
+        ToggleSwitch_GameForegroundOnly.IsOn = settings.GameForegroundOnly;
         ComboBox_WindowSwitchMode.SelectedIndex = direct ? 1 : 0;
-        _updatingWindowSwitchMode = false;
+        _updatingWindowSwitchControls = false;
         Card_CycleHotkey.Visibility = direct ? Visibility.Collapsed : Visibility.Visible;
         Card_Client1Hotkey.Visibility = Card_Client2Hotkey.Visibility = Card_Client3Hotkey.Visibility =
             direct ? Visibility.Visible : Visibility.Collapsed;
@@ -119,9 +124,20 @@ public sealed partial class GameExtensionSettingPage : Page
         Card_Client3Hotkey.Description = settings.Client3Hotkey.ToString();
     }
 
+    private void ToggleSwitch_GameForegroundOnly_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_updatingWindowSwitchControls || _windowSwitchSettings is not { } settings ||
+            settings.GameForegroundOnly == ToggleSwitch_GameForegroundOnly.IsOn)
+        {
+            return;
+        }
+
+        ApplyWindowSwitchOption(settings with { GameForegroundOnly = ToggleSwitch_GameForegroundOnly.IsOn });
+    }
+
     private void ComboBox_WindowSwitchMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_updatingWindowSwitchMode || _windowSwitchSettings is not { } settings ||
+        if (_updatingWindowSwitchControls || _windowSwitchSettings is not { } settings ||
             ComboBox_WindowSwitchMode.SelectedIndex is not (0 or 1))
         {
             return;
@@ -131,7 +147,12 @@ public sealed partial class GameExtensionSettingPage : Page
         if (settings.Mode == mode)
             return;
 
-        string? error = SaveWindowSwitchSettings(settings with { Mode = mode });
+        ApplyWindowSwitchOption(settings with { Mode = mode });
+    }
+
+    private void ApplyWindowSwitchOption(WindowSwitchSettings settings)
+    {
+        string? error = SaveWindowSwitchSettings(settings);
         TextBlock_WindowSwitchError.Text = error ?? string.Empty;
         TextBlock_WindowSwitchError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         RefreshWindowSwitchOptions();

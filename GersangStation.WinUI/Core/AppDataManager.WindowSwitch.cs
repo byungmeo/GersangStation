@@ -27,8 +27,20 @@ public static partial class AppDataManager
                 throw new InvalidDataException("저장된 창 전환 설정 형식이 올바르지 않습니다.");
             }
 
+            bool gameForegroundOnly = false;
+            if (values.TryGetValue(nameof(WindowSwitchSettings.GameForegroundOnly), out object? foregroundOnly))
+            {
+                if (foregroundOnly is not bool enabled)
+                    throw new InvalidDataException("저장된 창 전환 사용 범위 형식이 올바르지 않습니다.");
+
+                gameForegroundOnly = enabled;
+            }
+
             WindowSwitchSettings settings = new((WindowSwitchMode)mode,
-                UnpackHotkey(cycle), UnpackHotkey(client1), UnpackHotkey(client2), UnpackHotkey(client3));
+                UnpackHotkey(cycle), UnpackHotkey(client1), UnpackHotkey(client2), UnpackHotkey(client3))
+            {
+                GameForegroundOnly = gameForegroundOnly
+            };
             if (!settings.IsValid())
                 throw new InvalidDataException("저장된 창 전환 설정에 사용할 수 없는 단축키나 모드가 있습니다.");
 
@@ -46,7 +58,8 @@ public static partial class AppDataManager
                 [nameof(WindowSwitchSettings.CycleHotkey)] = PackHotkey(value.CycleHotkey),
                 [nameof(WindowSwitchSettings.Client1Hotkey)] = PackHotkey(value.Client1Hotkey),
                 [nameof(WindowSwitchSettings.Client2Hotkey)] = PackHotkey(value.Client2Hotkey),
-                [nameof(WindowSwitchSettings.Client3Hotkey)] = PackHotkey(value.Client3Hotkey)
+                [nameof(WindowSwitchSettings.Client3Hotkey)] = PackHotkey(value.Client3Hotkey),
+                [nameof(WindowSwitchSettings.GameForegroundOnly)] = value.GameForegroundOnly
             });
             WindowSwitchPreferencesChanged?.Invoke(null, value);
         }
