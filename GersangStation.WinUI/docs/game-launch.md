@@ -19,6 +19,10 @@ Process attachment checks the baseline PID set, process start time, and executab
 
 Login success, Run.exe creation, and a boolean request return are not Running. The launch socket has a 10-second wait limit. If Run.exe exits and no game is found within the 5-second discovery grace period, the attempt fails. Running process liveness is polled every second.
 
+The same poll discovers games started outside Station. An executable path that matches exactly one configured server and client can occupy its free slot as Running, with the account unknown. With all slots reserved, discovery pauses. If at least three games are running and none can be assigned, only changes in the process list, slot state, or installation settings trigger another path scan. Unassigned games count toward the process limit when starting a game.
+
+The launch request checks for an already running executable at the selected path before login and again before launching Run.exe. A duplicate found before its slot is assigned produces a tip on the launch button. The poll assigns external processes to slots independently of launch requests. A slot in Running state disables its launch button until the game exits.
+
 ## Concurrency and cancellation
 
 - Slots and the three-client limit are global across servers; account uniqueness is also global. Changing selection does not transfer ownership of an existing attempt.

@@ -38,6 +38,7 @@ public sealed class GameLaunchAttempt
     public GameLaunchPhase Phase { get { lock (_gate) return _phase; } }
     public bool IsPending => Phase is GameLaunchPhase.Preparing or GameLaunchPhase.Starting;
     public string? Reason { get; private set; }
+    internal GameLaunchBlock ProcessBlock { get; set; }
     internal bool PreserveDocumentOnCancel { get; set; }
     internal event EventHandler? Changed;
 
@@ -103,14 +104,17 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly WebViewManager _browser;
+    private readonly GameStarter _gameStarter;
     private readonly GameLaunchAttempt?[] _attempts = new GameLaunchAttempt?[3];
     private readonly bool[] _slotEnabled = [true, true, true];
     private bool _disposed;
 
-    public GameLaunchCoordinator(DispatcherQueue dispatcher, WebViewManager browser)
+    public GameLaunchCoordinator(DispatcherQueue dispatcher, WebViewManager browser, GameStarter gameStarter)
     {
-        (_dispatcher, _browser) = (dispatcher, browser);
+        (_dispatcher, _browser, _gameStarter) = (dispatcher, browser, gameStarter);
         browser.PropertyChanged += OnBrowserChanged;
+        gameStarter.PropertyChanged += OnGameStarterChanged;
+        Refresh();
     }
 
     public GameLaunchButtonState Client1 { get; } = new();
@@ -136,12 +140,13 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
         if (_disposed || _browser.IsMaintenanceInProgress) return;
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _attempts.Length);
+        if (IsRunning(index)) return;
         if (_attempts[index] is { IsPending: true } pending)
         {
             pending.Cancel();
             return;
         }
-        if (_attempts[index]?.Phase == GameLaunchPhase.Running || HasPending || !_slotEnabled[index]) return;
+        if (HasPending || !_slotEnabled[index]) return;
         if (_browser.TryingLogin || _browser.TryingLogout) return;
 
         if (_attempts[index] is { } previous) previous.Changed -= OnAttemptChanged;
@@ -181,10 +186,10 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
         GameLaunchButtonState[] buttons = [Client1, Client2, Client3];
         for (int i = 0; i < buttons.Length; i++)
         {
-            bool busy = _attempts[i]?.IsPending == true;
-            bool running = _attempts[i]?.Phase == GameLaunchPhase.Running;
-            buttons[i].Update(busy, running, !_browser.IsMaintenanceInProgress && (busy || (!running && !pending
-                && !_browser.TryingLogin && !_browser.TryingLogout && _slotEnabled[i])));
+            bool running = IsRunning(i);
+            bool busy = !running && _attempts[i]?.IsPending == true;
+            bool canStart = !pending && !_browser.TryingLogin && !_browser.TryingLogout && _slotEnabled[i];
+            buttons[i].Update(busy, running, !running && !_browser.IsMaintenanceInProgress && (busy || canStart));
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanLogin)));
     }
@@ -192,6 +197,7 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         _browser.PropertyChanged -= OnBrowserChanged;
+        _gameStarter.PropertyChanged -= OnGameStarterChanged;
         foreach (GameLaunchAttempt? attempt in _attempts)
         {
             if (attempt is null) continue;
@@ -199,6 +205,17 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
             attempt.Changed -= OnAttemptChanged;
         }
         _disposed = true;
+    }
+
+    private bool IsRunning(int index)
+        => _attempts[index]?.Phase == GameLaunchPhase.Running || _gameStarter.IsSlotRunning(index);
+
+    private void OnGameStarterChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(GameStarter.ActiveClients)) return;
+        if (_dispatcher.HasThreadAccess) { if (!_disposed) Refresh(); }
+        else _dispatcher.TryEnqueue(() => FatalErrorHandler.Current.RunCallback(
+            () => { if (!_disposed) Refresh(); }, "GameLaunchCoordinator.GameStarterChanged"));
     }
 
     private void OnBrowserChanged(object? sender, PropertyChangedEventArgs e)

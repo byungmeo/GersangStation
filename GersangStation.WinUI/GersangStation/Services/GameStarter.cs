@@ -371,6 +371,15 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
 
         try
         {
+            GameLaunchBlock block = CheckLaunchPath(clientInstallPath, existingGameProcessIds);
+            if (block != GameLaunchBlock.None)
+            {
+                if (attempt is not null)
+                    attempt.ProcessBlock = block;
+                RemoveSession(launchSession, "게임 프로세스 사전 확인으로 실행 중단");
+                return false;
+            }
+
             lock (_syncRoot)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -460,6 +469,7 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
             try
             {
                 RefreshSessions();
+                await DiscoverExternalGamesAsync(cancellationToken).ConfigureAwait(false);
                 RefreshRetryCooldowns();
                 LogDialogWindows();
             }
@@ -524,21 +534,22 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
         if (session.State != GameClientState.Starting)
             return false;
 
-        string expectedExecutablePath = Path.Combine(session.InstallPath, GameExecutableName);
+        string? expectedExecutablePath = GetGameExecutablePath(session.InstallPath);
         Process[] processes = Process.GetProcessesByName(GameProcessName);
         foreach (Process process in processes)
         {
             using (process)
             {
-                if (existingGameProcessIds.Contains(process.Id) || IsProcessAlreadyTracked(process.Id))
+                if (process.SessionId != CurrentWindowsSessionId || existingGameProcessIds.Contains(process.Id) ||
+                    IsProcessAlreadyTracked(process.Id))
                     continue;
 
                 DateTimeOffset? processStartedAt = TryGetProcessStartTime(process);
                 if (processStartedAt is null || processStartedAt.Value < session.StartedAt.AddSeconds(-1))
                     continue;
 
-                string? executablePath = TryGetExecutablePath(process);
-                if (!string.IsNullOrWhiteSpace(executablePath) &&
+                string? executablePath = TryGetExecutablePath(process.Id);
+                if (expectedExecutablePath is not null && executablePath is not null &&
                     !string.Equals(executablePath, expectedExecutablePath, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
@@ -601,7 +612,7 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
             if (session.State != GameClientState.Running || !session.GameProcessId.HasValue)
                 continue;
 
-            if (IsProcessAlive(session.GameProcessId.Value))
+            if (IsProcessAlive(session.GameProcessId.Value, session.StartedAt))
                 continue;
 
             RemoveSession(session, "Gersang.exe 종료 감지");
@@ -749,6 +760,7 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
     /// </summary>
     private void NotifySessionsChanged()
     {
+        Interlocked.Increment(ref _sessionsVersion);
         OnPropertyChanged(nameof(ActiveClients));
         OnPropertyChanged(nameof(ActiveClientCount));
         OnPropertyChanged(nameof(RunningClientCount));
@@ -852,19 +864,21 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
         {
             using (process)
             {
-                processIds.Add(process.Id);
+                if (process.SessionId == CurrentWindowsSessionId)
+                    processIds.Add(process.Id);
             }
         }
 
         return processIds;
     }
 
-    private static bool IsProcessAlive(int processId)
+    private static bool IsProcessAlive(int processId, DateTimeOffset? expectedStartTime = null)
     {
         try
         {
             using Process process = Process.GetProcessById(processId);
-            return !process.HasExited;
+            return !process.HasExited && (expectedStartTime is null ||
+                TryGetProcessStartTime(process) is not DateTimeOffset startedAt || startedAt == expectedStartTime);
         }
         catch
         {
@@ -877,18 +891,6 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
         try
         {
             return process.StartTime;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static string? TryGetExecutablePath(Process process)
-    {
-        try
-        {
-            return process.MainModule?.FileName;
         }
         catch
         {

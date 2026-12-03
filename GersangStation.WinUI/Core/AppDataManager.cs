@@ -10,6 +10,9 @@ public static partial class AppDataManager
 {
     // All servers share one settings file. Serialize its entire read-modify-write cycle.
     private static readonly SemaphoreSlim ClientSettingsGate = new(1, 1);
+    private static int _serverInstallPathsVersion;
+
+    public static int ServerInstallPathsVersion => Volatile.Read(ref _serverInstallPathsVersion);
 
     public enum WindowMinimizeBehavior
     {
@@ -544,7 +547,10 @@ public static partial class AppDataManager
             if (!all.Servers.TryGetValue(server, out var settings))
                 all.Servers[server] = settings = new ClientSettings();
             settings.InstallPath = installPath;
-            return await SaveAllServerClientSettingsAsync(all).ConfigureAwait(false);
+            AppDataOperationResult result = await SaveAllServerClientSettingsAsync(all).ConfigureAwait(false);
+            if (result.Success)
+                Interlocked.Increment(ref _serverInstallPathsVersion);
+            return result;
         }
         finally { ClientSettingsGate.Release(); }
     }

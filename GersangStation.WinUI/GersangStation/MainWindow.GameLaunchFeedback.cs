@@ -16,6 +16,20 @@ public sealed partial class MainWindow
     internal void ShowGameLaunchWarning(int clientIndex, string title, string message)
         => Sidebar.ShowLaunchWarning(clientIndex, title, message);
 
+    internal void ShowGameLaunchProcessBlock(int clientIndex, GameLaunchBlock block)
+    {
+        switch (block)
+        {
+            case GameLaunchBlock.PathAlreadyRunning:
+                if (!GameStarter.IsSlotRunning(clientIndex))
+                    ShowGameLaunchWarning(clientIndex, "게임 실행 중", "이 클라이언트는 이미 실행 중입니다.");
+                break;
+            case GameLaunchBlock.ProcessLimit:
+                ShowGameLaunchWarning(clientIndex, "게임 실행 불가", "게임이 이미 3개 실행 중입니다.");
+                break;
+        }
+    }
+
     internal void ShowBrowserLoginFailure(string message, bool retryBlocked)
     {
         if (BrowserFrame.Content is WebViewPage page)

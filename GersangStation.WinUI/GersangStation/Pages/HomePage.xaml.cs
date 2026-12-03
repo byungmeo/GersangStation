@@ -433,7 +433,7 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
     /// </summary>
     public Task ExecuteClientAsync(int clientIndex)
     {
-        if (_shellWindow is null) return Task.CompletedTask;
+        if (_shellWindow is not MainWindow window) return Task.CompletedTask;
         string accountId = clientIndex switch
         {
             0 => SelectedAccount1Id,
@@ -442,7 +442,7 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
             _ => throw new ArgumentOutOfRangeException(nameof(clientIndex))
         };
         GameServer server = (GameServer)SelectedServerIndex;
-        return _shellWindow.GameLaunchCoordinator.ToggleAsync(server, clientIndex, accountId,
+        return window.GameLaunchCoordinator.ToggleAsync(server, clientIndex, accountId,
             GetClientInstallPath(server, clientIndex), HandleClientExecuteAsync);
     }
 
@@ -456,7 +456,8 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
         GameServer server = attempt.Server;
         int clientIndex = attempt.ClientIndex;
         string accountId = attempt.AccountId;
-        ClientLaunchAvailability availability = GetClientLaunchAvailability(clientIndex);
+        if (!await EnsureGamePathAvailableAsync(window, attempt)) return false;
+        ClientLaunchAvailability availability = GetClientLaunchAvailability(server, clientIndex);
         switch (availability.Status)
         {
             case ClientLaunchStatus.InstallPathMissing:
@@ -495,7 +496,7 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
         if (!EnsureAccountReadyForLaunch(window, accountId, attempt)) return false;
         attempt.Token.ThrowIfCancellationRequested();
         if (await CheckAndHandleRequiredPatchAsync(window, server, attempt.InstallPath, attempt)) return false;
-        attempt.Token.ThrowIfCancellationRequested();
+        if (!await EnsureGamePathAvailableAsync(window, attempt)) return false;
 
         // 취소된 외부 런처의 늦은 PID를 새 실행 시도로 오인하지 않도록 탐색은 직렬화합니다.
         if (window.GameStarter.ActiveClients.Any(client => client.State == GameClientState.Starting))
@@ -518,6 +519,18 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
             return false;
         }
         return await window.WebViewManager.TryGameStart(accountId, clientIndex, attempt);
+    }
+
+    private static async Task<bool> EnsureGamePathAvailableAsync(MainWindow window, GameLaunchAttempt attempt)
+    {
+        GameLaunchBlock block = await Task.Run(() => GameStarter.CheckLaunchPath(attempt.InstallPath), attempt.Token);
+        attempt.Token.ThrowIfCancellationRequested();
+        if (block == GameLaunchBlock.None)
+            return true;
+
+        attempt.Fail("게임 프로세스 사전 확인으로 실행 중단");
+        window.ShowGameLaunchProcessBlock(attempt.ClientIndex, block);
+        return false;
     }
 
 
@@ -967,9 +980,8 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
     /// <summary>
     /// 현재 선택한 서버의 경로 유효성과, 버튼 번호 기준 전역 런타임 상태를 함께 반영한 실행 가능 상태를 계산합니다.
     /// </summary>
-    private ClientLaunchAvailability GetClientLaunchAvailability(int clientIndex)
+    private ClientLaunchAvailability GetClientLaunchAvailability(GameServer server, int clientIndex)
     {
-        GameServer server = (GameServer)SelectedServerIndex;
         GameClientState runtimeState = (_shellWindow?.GameStarter ?? _gameStarter)?.GetClientState(server, clientIndex, null) ?? GameClientState.Available;
         if (runtimeState == GameClientState.RetryCooldown)
             return new ClientLaunchAvailability(ClientLaunchStatus.RetryCooldown);

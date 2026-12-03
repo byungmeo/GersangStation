@@ -82,7 +82,7 @@ public sealed partial class MainWindow : Window
 
         BrowserSession = new BrowserSession(BrowserWebView);
         WebViewManager = new WebViewManager(BrowserSession, this, GameStarter);
-        GameLaunchCoordinator = new GameLaunchCoordinator(DispatcherQueue, WebViewManager);
+        GameLaunchCoordinator = new GameLaunchCoordinator(DispatcherQueue, WebViewManager, GameStarter);
         Sidebar.SetLaunchCoordinator(GameLaunchCoordinator);
 
         Activated += OnActivated;

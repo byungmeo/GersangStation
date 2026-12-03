@@ -924,6 +924,11 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             attempt.InstallPath,
             attempt.AccountId,
             gameStartPayload, attempt.Token, attempt).WaitAsync(_session.OperationToken);
+        if (attempt.ProcessBlock != GameLaunchBlock.None && _currentWindow is MainWindow feedbackWindow &&
+            feedbackWindow.GameLaunchCoordinator.IsCurrentAttempt(attempt))
+        {
+            feedbackWindow.ShowGameLaunchProcessBlock(clientIndex, attempt.ProcessBlock);
+        }
         Debug.WriteLine($"[WebViewManager] GameStarter.StartAsync result:{started}");
     }
 
