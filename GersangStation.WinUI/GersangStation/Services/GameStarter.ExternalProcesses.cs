@@ -29,11 +29,14 @@ public sealed partial class GameStarter
     private int _sessionsVersion;
     private DiscoveryCheckpoint? _exhaustedDiscovery;
 
-    internal bool IsSlotRunning(int clientIndex)
+    internal GameClientActivitySnapshot? GetRunningClient(int clientIndex)
     {
         lock (_syncRoot)
-            return GetSessionByClientIndexUnsafe(clientIndex)?.State == GameClientState.Running;
+            return GetSessionByClientIndexUnsafe(clientIndex) is { State: GameClientState.Running } session
+                ? ToSnapshot(session) : null;
     }
+
+    internal bool IsSlotRunning(int clientIndex) => GetRunningClient(clientIndex) is not null;
 
     internal static GameLaunchBlock CheckLaunchPath(string installPath)
         => CheckLaunchPath(installPath, SnapshotCurrentGameProcessIds());

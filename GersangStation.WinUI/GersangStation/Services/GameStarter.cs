@@ -64,6 +64,7 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
     private readonly HashSet<nint> _knownDialogWindows = [];
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    internal event EventHandler<GameClientActivitySnapshot>? StationClientStarted;
 
     public GameStarter()
     {
@@ -570,6 +571,7 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
 
     private bool PromoteSessionToRunning(LaunchSession session, int processId, DateTimeOffset processStartedAt)
     {
+        GameClientActivitySnapshot? startedClient;
         lock (_syncRoot)
         {
             if (!ContainsSessionUnsafe(session) || session.State != GameClientState.Starting
@@ -587,9 +589,12 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
             session.State = GameClientState.Running;
             session.GameProcessId = processId;
             session.StartedAt = processStartedAt;
+            startedClient = session.Detached ? null : ToSnapshot(session);
         }
 
         NotifySessionsChanged();
+        if (startedClient is not null)
+            StationClientStarted?.Invoke(this, startedClient);
         return true;
     }
 

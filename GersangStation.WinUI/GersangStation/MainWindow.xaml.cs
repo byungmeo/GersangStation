@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
 
     private readonly SystemTrayService _systemTrayService;
     private readonly WindowPlacementService _windowPlacementService;
+    private readonly GameWindowPlacementService _gameWindowPlacementService;
     private readonly ContentTransition _contentTransition;
     private bool _allowForceClose;
     private bool _hasShownFirstRunPrompt;
@@ -92,6 +93,7 @@ public sealed partial class MainWindow : Window
         AppDataManager.MouseConfinementEnabledChanged += OnMouseConfinementEnabledChanged;
         AppDataManager.WindowSwitchingEnabledChanged += OnWindowSwitchingEnabledChanged;
         WindowSwitchService = new WindowSwitchService(this, GameStarter, AppDataManager.IsWindowSwitchingEnabled);
+        _gameWindowPlacementService = new GameWindowPlacementService(GameStarter, DispatcherQueue);
         _systemTrayService = new SystemTrayService(
             this,
             () => AppDataManager.MinimizeBehavior == AppDataManager.WindowMinimizeBehavior.HideToSystemTray,
@@ -128,6 +130,7 @@ public sealed partial class MainWindow : Window
         AppDataManager.WindowSwitchingEnabledChanged -= OnWindowSwitchingEnabledChanged;
         _systemTrayService.Dispose();
         WindowSwitchService.Dispose();
+        _gameWindowPlacementService.Dispose();
         ClipMouseService.Dispose();
         (BrowserFrame.Content as WebViewPage)?.Dispose();
         GameLaunchCoordinator.Dispose();

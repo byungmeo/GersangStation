@@ -9,6 +9,14 @@
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <x:String x:Key="RecoverGameWindowToolTip">거상스테이션 위치로 이동하고 저장 좌표를 (0, 0)으로 초기화합니다.</x:String>
+        </ResourceDictionary>
+    </Page.Resources>
     <ScrollViewer
         HorizontalContentAlignment="Stretch"
         HorizontalScrollBarVisibility="Disabled"
@@ -148,36 +156,89 @@
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
                 <toolkit:SettingsExpander
-                    Description="실행 중인 게임 창을 화면 왼쪽 위 (0, 0)로 이동합니다."
-                    Header="창 위치 기억">
+                    x:Name="SettingsExpander_GameWindowPlacement"
+                    Header="창 위치 저장">
+                    <toolkit:SettingsExpander.Description>
+                        <StackPanel Spacing="4">
+                            <TextBlock
+                                Text="게임 창의 위치를 저장하고 저장한 위치로 이동합니다."
+                                TextWrapping="WrapWholeWords" />
+                            <StackPanel
+                                x:Name="Panel_GameWindowPlacementAdminWarning"
+                                Spacing="4"
+                                Visibility="Collapsed">
+                                <TextBlock
+                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                    Text="이 기능을 사용하려면 관리자 권한이 필요합니다."
+                                    TextWrapping="WrapWholeWords" />
+                                <HyperlinkButton
+                                    Padding="0"
+                                    HorizontalAlignment="Left"
+                                    Click="HyperlinkButton_ClipMouseAdminHelp_Click"
+                                    Content="도움말 보기" />
+                            </StackPanel>
+                        </StackPanel>
+                    </toolkit:SettingsExpander.Description>
+                    <ToggleSwitch
+                        x:Name="ToggleSwitch_GameWindowPlacement"
+                        AutomationProperties.Name="창 위치 저장"
+                        OffContent="비활성화"
+                        OnContent="활성화"
+                        Toggled="GameWindowPlacementOption_Changed" />
                     <toolkit:SettingsExpander.Items>
-                        <toolkit:SettingsCard Header="1번 클라이언트">
-                            <Button
-                                AutomationProperties.Name="1번 클라이언트 창 이동"
-                                Click="MoveClientWindow_Click"
-                                Content="이동"
-                                Tag="0" />
+                        <toolkit:SettingsCard
+                            Description="거상스테이션에서 실행한 게임 창을 저장한 위치로 이동합니다."
+                            Header="게임 실행 시 창 위치 이동"
+                            IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <toolkit:Segmented
+                                    x:Name="Segmented_GameWindowAutoMove"
+                                    AutomationProperties.Name="자동으로 이동할 클라이언트"
+                                    Loaded="AutoMoveClients_Loaded"
+                                    SelectionChanged="AutoMoveClients_SelectionChanged"
+                                    SelectionMode="Multiple"
+                                    Style="{StaticResource DefaultSegmentedStyle}">
+                                    <toolkit:SegmentedItem x:Name="AutoMoveClient1" AutomationProperties.Name="1번 클라이언트 자동 이동" Content="1" />
+                                    <toolkit:SegmentedItem x:Name="AutoMoveClient2" AutomationProperties.Name="2번 클라이언트 자동 이동" Content="2" />
+                                    <toolkit:SegmentedItem x:Name="AutoMoveClient3" AutomationProperties.Name="3번 클라이언트 자동 이동" Content="3" />
+                                </toolkit:Segmented>
+                                <ToggleSwitch
+                                    x:Name="ToggleSwitch_MoveGameWindowOnLaunch"
+                                    AutomationProperties.Name="게임 실행 시 창 위치 이동"
+                                    OffContent="비활성화"
+                                    OnContent="활성화"
+                                    Toggled="GameWindowPlacementOption_Changed" />
+                            </StackPanel>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard Header="2번 클라이언트">
-                            <Button
-                                AutomationProperties.Name="2번 클라이언트 창 이동"
-                                Click="MoveClientWindow_Click"
-                                Content="이동"
-                                Tag="1" />
+                        <toolkit:SettingsCard x:Name="Card_Client1Placement" Header="1번 클라이언트" IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button AutomationProperties.Name="1번 클라이언트 위치 저장" Click="SaveClientWindow_Click" Content="저장" Tag="0" />
+                                <Button AutomationProperties.Name="1번 클라이언트 창 이동" Click="MoveClientWindow_Click" Content="이동" Tag="0" />
+                                <Button AutomationProperties.Name="1번 클라이언트 위치 복구" Click="RecoverClientWindow_Click" Content="위치 복구" Tag="0" ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
+                            </StackPanel>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard Header="3번 클라이언트">
-                            <Button
-                                AutomationProperties.Name="3번 클라이언트 창 이동"
-                                Click="MoveClientWindow_Click"
-                                Content="이동"
-                                Tag="2" />
+                        <toolkit:SettingsCard x:Name="Card_Client2Placement" Header="2번 클라이언트" IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button AutomationProperties.Name="2번 클라이언트 위치 저장" Click="SaveClientWindow_Click" Content="저장" Tag="1" />
+                                <Button AutomationProperties.Name="2번 클라이언트 창 이동" Click="MoveClientWindow_Click" Content="이동" Tag="1" />
+                                <Button AutomationProperties.Name="2번 클라이언트 위치 복구" Click="RecoverClientWindow_Click" Content="위치 복구" Tag="1" ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
+                            </StackPanel>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard x:Name="Card_Client3Placement" Header="3번 클라이언트" IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button AutomationProperties.Name="3번 클라이언트 위치 저장" Click="SaveClientWindow_Click" Content="저장" Tag="2" />
+                                <Button AutomationProperties.Name="3번 클라이언트 창 이동" Click="MoveClientWindow_Click" Content="이동" Tag="2" />
+                                <Button AutomationProperties.Name="3번 클라이언트 위치 복구" Click="RecoverClientWindow_Click" Content="위치 복구" Tag="2" ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
+                            </StackPanel>
                         </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
-                    <toolkit:SettingsExpander.ItemsFooter>
-                        <InfoBar x:Name="InfoBar_WindowMoveResult" />
-                    </toolkit:SettingsExpander.ItemsFooter>
                 </toolkit:SettingsExpander>
             </StackPanel>
+            <TeachingTip
+                x:Name="TeachingTip_GameWindowPlacement"
+                Closed="GameWindowPlacementTip_Closed"
+                Closing="GameWindowPlacementTip_Closing"
+                IsLightDismissEnabled="True" />
         </Grid>
     </ScrollViewer>
 </Page>

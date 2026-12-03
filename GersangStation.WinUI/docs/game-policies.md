@@ -23,7 +23,7 @@ Applies to WinUI launch, client install/patch/clone, and game-window behavior. R
 
 ## Game-window control
 
-- WinUI mouse confinement and window switching require administrator execution under the WinUI host policy.
+- WinUI mouse confinement, window switching, and game window placement require administrator execution under the WinUI host policy.
 - `ClipMouseService` uses shared defaults and follows the active game window. Engine safety and adapter validation are in the [shared contract](../../GersangStation.Shared/README.md).
 - WinUI persists the selected mode and both modes' shortcuts together. First use defaults to 1-key mode with Alt + backtick. The 3-key defaults are Alt + 3, Alt + 4, and Alt + 5 for the corresponding launch slots.
 - The shared [window-switching engine](../../GersangStation.Shared/README.md#window-switching) manages registration and activation. WinUI releases global shortcuts while its editor captures and validates a key combination.
