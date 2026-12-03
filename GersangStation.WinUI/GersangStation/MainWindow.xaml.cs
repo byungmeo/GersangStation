@@ -304,7 +304,9 @@ public sealed partial class MainWindow : Window
             $"{nameof(MainWindow)}.{nameof(OnAppWindowClosing)}");
     }
 
-    private async Task RequestCloseAsync(bool restoreWindow = false)
+    internal Task RestartAsAdministratorAsync() => RequestCloseAsync(restartAsAdministrator: true);
+
+    private async Task RequestCloseAsync(bool restoreWindow = false, bool restartAsAdministrator = false)
     {
         if (restoreWindow)
             RestoreFromTray();
@@ -323,7 +325,8 @@ public sealed partial class MainWindow : Window
                     return false;
                 return GetActiveRootPage() switch
                 {
-                    IConfirmLeave confirm => await confirm.ConfirmLeaveAsync(LeaveReason.AppExit),
+                    IConfirmLeave confirm => await confirm.ConfirmLeaveAsync(restartAsAdministrator ? LeaveReason.Navigation : LeaveReason.AppExit),
+                    _ when restartAsAdministrator => true,
                     _ when Root.XamlRoot is not null => await ExitConfirmationDialog.ShowAsync(Root.XamlRoot),
                     _ => false
                 };
@@ -332,9 +335,17 @@ public sealed partial class MainWindow : Window
             if (!canClose || _allowForceClose)
                 return;
 
+            using AdministratorRestart? restart = restartAsAdministrator ? new() : null;
+            if (restart is not null && !await restart.StartAsync(WindowNative.GetWindowHandle(this)))
+                return;
+
             // 게이트의 UI 복원 처리가 끝난 후 창을 닫습니다.
             _allowForceClose = true;
-            try { Close(); }
+            try
+            {
+                restart?.Commit();
+                Close();
+            }
             catch { _allowForceClose = false; throw; }
         }
         finally

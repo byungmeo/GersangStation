@@ -45,8 +45,9 @@
                                 <HyperlinkButton
                                     Padding="0"
                                     HorizontalAlignment="Left"
-                                    Click="HyperlinkButton_ClipMouseAdminHelp_Click"
-                                    Content="도움말 보기" />
+                                    AutomationProperties.AutomationId="RestartAsAdministratorForMouseConfinement"
+                                    Click="RestartAsAdministratorButton_Click"
+                                    Content="관리자 권한으로 다시 시작" />
                             </StackPanel>
                         </StackPanel>
                     </toolkit:SettingsExpander.Description>
@@ -80,8 +81,9 @@
                                 <HyperlinkButton
                                     Padding="0"
                                     HorizontalAlignment="Left"
-                                    Click="HyperlinkButton_ClipMouseAdminHelp_Click"
-                                    Content="도움말 보기" />
+                                    AutomationProperties.AutomationId="RestartAsAdministratorForWindowSwitching"
+                                    Click="RestartAsAdministratorButton_Click"
+                                    Content="관리자 권한으로 다시 시작" />
                             </StackPanel>
                             <TextBlock
                                 x:Name="TextBlock_WindowSwitchError"
@@ -174,8 +176,9 @@
                                 <HyperlinkButton
                                     Padding="0"
                                     HorizontalAlignment="Left"
-                                    Click="HyperlinkButton_ClipMouseAdminHelp_Click"
-                                    Content="도움말 보기" />
+                                    AutomationProperties.AutomationId="RestartAsAdministratorForWindowPlacement"
+                                    Click="RestartAsAdministratorButton_Click"
+                                    Content="관리자 권한으로 다시 시작" />
                             </StackPanel>
                         </StackPanel>
                     </toolkit:SettingsExpander.Description>

@@ -103,7 +103,7 @@ public sealed partial class SidebarView : UserControl
     {
         bool isAdmin = App.IsRunningAsAdministrator;
         AdministratorStatus.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-        AdministratorHelpButton.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
+        AdministratorRestartButton.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
 
         RefreshGameExtensionStatus(MouseConfinementButton, MouseConfinementStatusIcon, () => AppDataManager.IsMouseConfinementEnabled);
         RefreshGameExtensionStatus(WindowSwitchingButton, WindowSwitchingStatusIcon, () => AppDataManager.IsWindowSwitchingEnabled);
@@ -163,10 +163,20 @@ public sealed partial class SidebarView : UserControl
         }, $"SidebarView.ToggleGameExtension ({button.Name})");
     }
 
-    private async void AdministratorHelpButton_Click(object sender, RoutedEventArgs e)
+    private async void AdministratorRestartButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!App.IsRunningAsAdministrator)
-            await SafeExecution.RunHandledAsync(App.LinkManager.OpenAdministratorHelpAsync, "SidebarView.OpenAdministratorHelp");
+        if (App.IsRunningAsAdministrator || App.CurrentWindow is not MainWindow mainWindow)
+            return;
+
+        AdministratorRestartButton.IsEnabled = false;
+        try
+        {
+            await SafeExecution.RunHandledAsync(mainWindow.RestartAsAdministratorAsync, "SidebarView.RestartAsAdministrator");
+        }
+        finally
+        {
+            AdministratorRestartButton.IsEnabled = true;
+        }
     }
 
     public void SetLaunchCoordinator(GameLaunchCoordinator coordinator)

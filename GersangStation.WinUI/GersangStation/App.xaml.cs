@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml;
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
 using System.Threading.Tasks;
 using Windows.ApplicationModel;
 using Windows.Storage;
@@ -50,21 +49,12 @@ namespace GersangStation
         public App()
         {
             InitializeComponent();
-            IsRunningAsAdministrator = DetectIsRunningAsAdministrator();
+            IsRunningAsAdministrator = AdministratorRestart.IsCurrentProcessElevated();
             UiDispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             RegisterGlobalExceptionHandlers();
             LinkManager.Initialize();
             Debug.WriteLine($"PFN: {Package.Current.Id.FamilyName}");
             Debug.WriteLine($"LocalFolder Path: {ApplicationData.Current.LocalFolder.Path}");
-        }
-
-        /// <summary>
-        /// 현재 프로세스가 관리자 권한으로 실행 중인지 판별합니다.
-        /// </summary>
-        private static bool DetectIsRunningAsAdministrator()
-        {
-            using WindowsIdentity identity = WindowsIdentity.GetCurrent();
-            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
 
         /// <summary>

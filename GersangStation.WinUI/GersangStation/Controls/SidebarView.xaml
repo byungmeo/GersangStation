@@ -364,12 +364,12 @@
                                 <TextBlock Text="관리자 권한" />
                             </StackPanel>
                             <Button
-                                x:Name="AdministratorHelpButton"
-                                automation:AutomationProperties.AutomationId="SidebarAdministratorHelp"
-                                automation:AutomationProperties.Name="관리자 권한 실행 안내"
-                                Click="AdministratorHelpButton_Click"
+                                x:Name="AdministratorRestartButton"
+                                automation:AutomationProperties.AutomationId="SidebarAdministratorRestart"
+                                automation:AutomationProperties.Name="관리자 권한으로 다시 시작"
+                                Click="AdministratorRestartButton_Click"
                                 Style="{StaticResource GameExtensionButtonStyle}"
-                                ToolTipService.ToolTip="관리자 권한 실행 안내 열기">
+                                ToolTipService.ToolTip="관리자 권한으로 다시 시작">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Foreground="{ThemeResource SystemFillColorCriticalBrush}" Style="{StaticResource GameExtensionIconStyle}" />
                                     <TextBlock Text="관리자 권한" />

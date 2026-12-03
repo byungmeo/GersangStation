@@ -1,7 +1,6 @@
 using Core;
 using Core.Models;
 using GersangStation.Diagnostics;
-using GersangStation.Services;
 using GersangStation.Shared.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
@@ -223,10 +222,22 @@ public sealed partial class GameExtensionSettingPage : Page
         }
     }
 
-    /// <summary>
-    /// 관리자 권한 도움말 링크를 기본 외부 브라우저에서 엽니다.
-    /// </summary>
-    private async void HyperlinkButton_ClipMouseAdminHelp_Click(object sender, RoutedEventArgs e)
-        => await SafeExecution.RunHandledAsync(App.LinkManager.OpenAdministratorHelpAsync,
-            "GameExtensionSettingPage.OpenAdminHelpInExternalBrowser");
+    private async void RestartAsAdministratorButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.IsRunningAsAdministrator || App.CurrentWindow is not MainWindow mainWindow ||
+            sender is not HyperlinkButton { IsEnabled: true } button)
+        {
+            return;
+        }
+
+        button.IsEnabled = false;
+        try
+        {
+            await SafeExecution.RunHandledAsync(mainWindow.RestartAsAdministratorAsync, "GameExtensionSettingPage.RestartAsAdministrator");
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
 }

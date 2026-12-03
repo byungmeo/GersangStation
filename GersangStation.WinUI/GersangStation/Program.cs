@@ -1,4 +1,5 @@
 using GersangStation.Diagnostics;
+using GersangStation.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using System;
@@ -26,7 +27,7 @@ public static class Program
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        if (DecideRedirection())
+        if (!AdministratorRestart.WaitForPreviousInstance() || DecideRedirection())
             return;
 
         // 보조 인스턴스는 이전 오류 안내 표식을 읽거나 변경하지 않습니다.

@@ -8,7 +8,6 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using Windows.System;
 
 namespace GersangStation.Services;
 
@@ -77,15 +76,6 @@ public sealed class LinkManager
 
         url = string.Empty;
         return false;
-    }
-
-    internal async Task OpenAdministratorHelpAsync()
-    {
-        if (!TryGetUrl(AppLinkKeys.HelpAdministrator, out string url))
-            throw new InvalidOperationException("관리자 권한 도움말 주소를 불러올 수 없습니다.");
-
-        if (!await Launcher.LaunchUriAsync(new Uri(url)))
-            throw new InvalidOperationException("기본 외부 브라우저에서 관리자 권한 도움말을 열지 못했습니다.");
     }
 
     /// <summary>

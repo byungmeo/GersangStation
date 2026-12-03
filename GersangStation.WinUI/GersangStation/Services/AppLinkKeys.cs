@@ -8,7 +8,6 @@ public static class AppLinkKeys
     public const string HelpCredentialVault = "help.credential-vault";
     public const string HelpGameLaunchSocket = "help.game-launch.socket";
     public const string HelpPermissionMultiClient = "help.permission.multi-client";
-    public const string HelpAdministrator = "help.admin.run-as-administrator";
     public const string HelpPatchLegacyVersion = "help.patch.legacy-version";
     public const string HelpInstallSymbolicLink = "help.install.symbolic-link";
     public const string HelpUserGuide = "help.user-guide";
