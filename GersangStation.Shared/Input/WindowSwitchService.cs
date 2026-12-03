@@ -27,7 +27,6 @@ public sealed class WindowSwitchService : IDisposable
     private const uint SubclassId = 0x47535753;
     private const uint TimerId = SubclassId;
     private const uint GaRootOwner = 3;
-    private const uint GwOwner = 4;
     private const int HotkeyMessageWaitMilliseconds = 40;
     private const int LateHotkeyMessageWindowMilliseconds = 250;
     private const int ActivationTimeoutMilliseconds = 250;
@@ -56,7 +55,7 @@ public sealed class WindowSwitchService : IDisposable
     public WindowSwitchService(nint window, IProgress<WindowSwitchDiagnostic>? diagnostics = null)
     {
         _ownerThread = GetCurrentThreadId();
-        if (window == 0 || GetWindowThreadProcessId(window, out _) != _ownerThread)
+        if (window == 0 || GameWindow.GetWindowThreadProcessId(window, out _) != _ownerThread)
             throw new ArgumentException("The host window must belong to the calling thread.", nameof(window));
 
         _window = window;
@@ -400,14 +399,14 @@ public sealed class WindowSwitchService : IDisposable
         if (binding.ClientIndex is int clientIndex)
         {
             client = Array.Find(_clients, candidate => candidate.ClientIndex == clientIndex);
-            return TryGetTopLevelWindow(client.ProcessId, out window);
+            return GameWindow.TryGetTopLevelWindow(client.ProcessId, out window);
         }
 
         int current = Array.FindIndex(_clients, candidate => candidate.ClientIndex == _currentClientIndex);
         for (int offset = 1; offset <= _clients.Length; offset++)
         {
             client = _clients[(current + offset) % _clients.Length];
-            if (TryGetTopLevelWindow(client.ProcessId, out window) && window != foreground)
+            if (GameWindow.TryGetTopLevelWindow(client.ProcessId, out window) && window != foreground)
                 return true;
         }
 
@@ -459,7 +458,7 @@ public sealed class WindowSwitchService : IDisposable
 
     private int? ResolveClientIndex(nint window)
     {
-        if (window == 0 || GetWindowThreadProcessId(window, out int processId) == 0)
+        if (window == 0 || GameWindow.GetWindowThreadProcessId(window, out int processId) == 0)
             return null;
 
         foreach (WindowSwitchClient client in _clients)
@@ -469,29 +468,6 @@ public sealed class WindowSwitchService : IDisposable
         }
 
         return null;
-    }
-
-    private static bool TryGetTopLevelWindow(int processId, out nint window)
-    {
-        nint result = 0;
-        if (processId > 0)
-        {
-            EnumWindows((candidate, _) =>
-            {
-                if (!IsWindowVisible(candidate) || IsIconic(candidate) || GetWindow(candidate, GwOwner) != 0)
-                    return true;
-
-                GetWindowThreadProcessId(candidate, out int candidatePid);
-                if (candidatePid != processId)
-                    return true;
-
-                result = candidate;
-                return false;
-            }, 0);
-        }
-
-        window = result;
-        return window != 0;
     }
 
     private static nint GetStableForegroundWindow()
@@ -504,7 +480,7 @@ public sealed class WindowSwitchService : IDisposable
         if (root != 0)
             foreground = root;
 
-        return IsWindow(foreground) && IsWindowVisible(foreground) && !IsIconic(foreground)
+        return IsWindow(foreground) && GameWindow.IsWindowVisible(foreground) && !GameWindow.IsIconic(foreground)
             ? foreground
             : 0;
     }
@@ -546,7 +522,6 @@ public sealed class WindowSwitchService : IDisposable
     private readonly record struct PendingActivation(WindowSwitchClient Client, nint TargetWindow, nint SourceWindow, long Deadline);
 
     private delegate nint SubclassProc(nint hwnd, uint message, nint wParam, nint lParam, nuint subclassId, nint refData);
-    private delegate bool EnumWindowsProc(nint hwnd, nint lParam);
 
     [DllImport("comctl32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -592,25 +567,7 @@ public sealed class WindowSwitchService : IDisposable
     private static extern int GetMessageTime();
 
     [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(nint hwnd, out int processId);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool EnumWindows(EnumWindowsProc callback, nint lParam);
-
-    [DllImport("user32.dll")]
-    private static extern nint GetWindow(nint hwnd, uint command);
-
-    [DllImport("user32.dll")]
     private static extern nint GetAncestor(nint hwnd, uint flags);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindowVisible(nint hwnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsIconic(nint hwnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -6,6 +6,8 @@ using GersangStation.Shared.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using System;
+using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using Windows.System;
 using WindowSwitchService = GersangStation.Services.WindowSwitchService;
@@ -221,6 +223,39 @@ public sealed partial class GameExtensionSettingPage : Page
             App.ExceptionHandler.RecordRecoverable(ex, "GameExtensionSettingPage.SaveWindowSwitchPreferences");
             return "창 전환 설정을 저장하지 못했습니다.";
         }
+    }
+
+    private void MoveClientWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out int slot) ||
+            App.CurrentWindow is not MainWindow mainWindow)
+        {
+            return;
+        }
+
+        int? processId = mainWindow.GameStarter.ActiveClients.FirstOrDefault(client =>
+            client.ClientIndex == slot && client.State == GameClientState.Running)?.GameProcessId;
+
+        InfoBar_WindowMoveResult.Title = $"{slot + 1}번 클라이언트";
+        if (processId is not int pid || !GameWindow.TryGetTopLevelWindow(pid, out nint window))
+        {
+            InfoBar_WindowMoveResult.Severity = InfoBarSeverity.Warning;
+            InfoBar_WindowMoveResult.Message = "게임 창을 찾을 수 없습니다. 해당 클라이언트가 실행 중이고 창이 표시되어 있는지 확인하세요.";
+        }
+        else if (!GameWindow.TryRequestMove(window, 0, 0, out int errorCode))
+        {
+            App.ExceptionHandler.RecordRecoverable(new Win32Exception(errorCode),
+                $"GameExtensionSettingPage.MoveClientWindow (slot {slot + 1}, PID {pid})");
+            InfoBar_WindowMoveResult.Severity = InfoBarSeverity.Error;
+            InfoBar_WindowMoveResult.Message = $"창을 이동할 수 없습니다. (Windows 오류 {errorCode})";
+        }
+        else
+        {
+            InfoBar_WindowMoveResult.Severity = InfoBarSeverity.Informational;
+            InfoBar_WindowMoveResult.Message = "창을 (0, 0)으로 이동하도록 요청했습니다.";
+        }
+
+        InfoBar_WindowMoveResult.IsOpen = true;
     }
 
     /// <summary>

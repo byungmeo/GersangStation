@@ -147,6 +147,36 @@
                         </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
+                <toolkit:SettingsExpander
+                    Description="실행 중인 게임 창을 화면 왼쪽 위 (0, 0)로 이동합니다."
+                    Header="창 위치 기억">
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard Header="1번 클라이언트">
+                            <Button
+                                AutomationProperties.Name="1번 클라이언트 창 이동"
+                                Click="MoveClientWindow_Click"
+                                Content="이동"
+                                Tag="0" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="2번 클라이언트">
+                            <Button
+                                AutomationProperties.Name="2번 클라이언트 창 이동"
+                                Click="MoveClientWindow_Click"
+                                Content="이동"
+                                Tag="1" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="3번 클라이언트">
+                            <Button
+                                AutomationProperties.Name="3번 클라이언트 창 이동"
+                                Click="MoveClientWindow_Click"
+                                Content="이동"
+                                Tag="2" />
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                    <toolkit:SettingsExpander.ItemsFooter>
+                        <InfoBar x:Name="InfoBar_WindowMoveResult" />
+                    </toolkit:SettingsExpander.ItemsFooter>
+                </toolkit:SettingsExpander>
             </StackPanel>
         </Grid>
     </ScrollViewer>
