@@ -5,6 +5,7 @@ using GersangStation.Main.Setting;
 using GersangStation.Diagnostics;
 using GersangStation.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Linq;
@@ -46,12 +47,17 @@ public sealed partial class SidebarView : UserControl
     private void SidebarView_Loaded(object sender, RoutedEventArgs e)
     {
         AppDataManager.DeveloperToolEnabledChanged += OnDeveloperToolEnabledChanged;
+        AppDataManager.MouseConfinementEnabledChanged += OnGameExtensionEnabledChanged;
+        AppDataManager.WindowSwitchingEnabledChanged += OnGameExtensionEnabledChanged;
         RefreshDeveloperToolVisibility();
+        RefreshGameExtensionStatuses();
     }
 
     private void SidebarView_Unloaded(object sender, RoutedEventArgs e)
     {
         AppDataManager.DeveloperToolEnabledChanged -= OnDeveloperToolEnabledChanged;
+        AppDataManager.MouseConfinementEnabledChanged -= OnGameExtensionEnabledChanged;
+        AppDataManager.WindowSwitchingEnabledChanged -= OnGameExtensionEnabledChanged;
         ClearLaunchWarnings();
     }
 
@@ -93,6 +99,76 @@ public sealed partial class SidebarView : UserControl
                 RefreshDeveloperToolVisibility, "SidebarView.RefreshDeveloperToolVisibility"));
     }
 
+    private void RefreshGameExtensionStatuses()
+    {
+        bool isAdmin = App.IsRunningAsAdministrator;
+        AdministratorStatus.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+        AdministratorHelpButton.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
+
+        RefreshGameExtensionStatus(MouseConfinementButton, MouseConfinementStatusIcon, () => AppDataManager.IsMouseConfinementEnabled);
+        RefreshGameExtensionStatus(WindowSwitchingButton, WindowSwitchingStatusIcon, () => AppDataManager.IsWindowSwitchingEnabled);
+        RefreshGameExtensionStatus(WindowPlacementButton, WindowPlacementStatusIcon, () => AppDataManager.GameWindowPlacementPreferences.IsEnabled);
+    }
+
+    private void RefreshGameExtensionStatus(Button button, FontIcon icon, Func<bool> readEnabled)
+    {
+        bool available = App.IsRunningAsAdministrator;
+        bool enabled = false;
+        if (available)
+        {
+            try { enabled = readEnabled(); }
+            catch (Exception ex)
+            {
+                available = false;
+                App.ExceptionHandler.RecordRecoverable(ex, $"SidebarView.ReadGameExtensionStatus ({button.Name})");
+            }
+        }
+
+        button.IsEnabled = available;
+        string iconStyle = !available ? "GameExtensionUnavailableIconStyle"
+            : enabled ? "GameExtensionActiveIconStyle" : "GameExtensionInactiveIconStyle";
+        icon.Style = (Style)Resources[iconStyle];
+        AutomationProperties.SetItemStatus(button, !available ? "사용할 수 없음" : enabled ? "활성화" : "비활성화");
+    }
+
+    private void OnGameExtensionEnabledChanged(object? sender, bool enabled)
+    {
+        if (DispatcherQueue.HasThreadAccess)
+            RefreshGameExtensionStatuses();
+        else
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                if (IsLoaded)
+                    RefreshGameExtensionStatuses();
+            });
+    }
+
+    private async void GameExtensionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!App.IsRunningAsAdministrator || sender is not Button { IsEnabled: true } button)
+            return;
+
+        await SafeExecution.RunHandledAsync(() =>
+        {
+            if (button == MouseConfinementButton)
+                AppDataManager.IsMouseConfinementEnabled = !AppDataManager.IsMouseConfinementEnabled;
+            else if (button == WindowSwitchingButton)
+                AppDataManager.IsWindowSwitchingEnabled = !AppDataManager.IsWindowSwitchingEnabled;
+            else if (button == WindowPlacementButton)
+            {
+                var settings = AppDataManager.GameWindowPlacementPreferences;
+                AppDataManager.GameWindowPlacementPreferences = settings with { IsEnabled = !settings.IsEnabled };
+                RefreshGameExtensionStatuses();
+            }
+        }, $"SidebarView.ToggleGameExtension ({button.Name})");
+    }
+
+    private async void AdministratorHelpButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!App.IsRunningAsAdministrator)
+            await SafeExecution.RunHandledAsync(App.LinkManager.OpenAdministratorHelpAsync, "SidebarView.OpenAdministratorHelp");
+    }
+
     public void SetLaunchCoordinator(GameLaunchCoordinator coordinator)
     {
         Launches = coordinator;
@@ -124,6 +200,7 @@ public sealed partial class SidebarView : UserControl
     {
         SidebarControlPanel.Visibility = Visibility.Visible;
         SidebarSettingPanel.Visibility = Visibility.Collapsed;
+        RefreshGameExtensionStatuses();
         _suppressSelection = true;
         NavListView.SelectedIndex = browserSelected ? 1 : 0;
         _suppressSelection = false;
@@ -164,6 +241,9 @@ public sealed partial class SidebarView : UserControl
 
     private void SettingPageButton_Click(object sender, RoutedEventArgs e)
         => RequestSetting(SettingSection.Account);
+
+    private void GameExtensionSettingsButton_Click(object sender, RoutedEventArgs e)
+        => RequestSetting(SettingSection.GameExtension);
 
     private void ReturnToControlButton_Click(object sender, RoutedEventArgs e)
         => HomeRequested?.Invoke(this, EventArgs.Empty);

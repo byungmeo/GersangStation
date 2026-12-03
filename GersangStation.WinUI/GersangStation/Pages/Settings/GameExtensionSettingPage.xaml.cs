@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using System;
 using System.Threading;
-using Windows.System;
 using WindowSwitchService = GersangStation.Services.WindowSwitchService;
 
 namespace GersangStation.Main.Setting;
@@ -228,14 +227,6 @@ public sealed partial class GameExtensionSettingPage : Page
     /// 관리자 권한 도움말 링크를 기본 외부 브라우저에서 엽니다.
     /// </summary>
     private async void HyperlinkButton_ClipMouseAdminHelp_Click(object sender, RoutedEventArgs e)
-    {
-        await SafeExecution.RunHandledAsync(async () =>
-        {
-            if (!App.LinkManager.TryGetUrl(AppLinkKeys.HelpAdminClipMouse, out string url))
-                throw new InvalidOperationException("관리자 권한 도움말 주소를 불러올 수 없습니다.");
-
-            if (!await Launcher.LaunchUriAsync(new Uri(url)))
-                throw new InvalidOperationException("기본 외부 브라우저에서 관리자 권한 도움말을 열지 못했습니다.");
-        }, "GameExtensionSettingPage.OpenAdminHelpInExternalBrowser");
-    }
+        => await SafeExecution.RunHandledAsync(App.LinkManager.OpenAdministratorHelpAsync,
+            "GameExtensionSettingPage.OpenAdminHelpInExternalBrowser");
 }
