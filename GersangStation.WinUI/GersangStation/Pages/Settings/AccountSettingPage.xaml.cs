@@ -589,6 +589,10 @@ public sealed partial class AccountSettingPage : Page, INotifyPropertyChanged, I
             return;
         }
 
+        if (existingIndex >= 0 && !LoginIdComparer.EqualsForComparison(originalId, id)
+            && App.CurrentWindow is MainWindow window)
+            window.WebViewManager.ForgetSavedAccount(originalId);
+
         ApplyAccounts(savedAccounts);
         // 저장 성공 후에만 입력 폐기 확인을 건너뛰고 닫습니다. 실패 시 폼은 그대로 유지됩니다.
         _allowEditorClose = true;
@@ -850,6 +854,10 @@ public sealed partial class AccountSettingPage : Page, INotifyPropertyChanged, I
             "계정 삭제 실패", "계정 정보를 삭제하지 못했습니다. 목록과 선택한 계정은 유지됩니다. 파일 사용 여부와 저장 권한을 확인한 후 다시 시도해 주세요.");
         if (!saved)
             return;
+
+        if (App.CurrentWindow is MainWindow window)
+            foreach (Account removed in targets)
+                window.WebViewManager.ForgetSavedAccount(removed.Id);
 
         ApplyAccounts(savedAccounts);
         BeginCreateMode(clearSelection: true);

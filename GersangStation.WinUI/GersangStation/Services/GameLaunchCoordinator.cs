@@ -120,7 +120,7 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
     public GameLaunchButtonState Client1 { get; } = new();
     public GameLaunchButtonState Client2 { get; } = new();
     public GameLaunchButtonState Client3 { get; } = new();
-    public bool CanLogin => !_browser.IsMaintenanceInProgress && !HasPending && !_browser.TryingLogin && !_browser.TryingLogout;
+    public bool CanLogin => !_browser.IsMaintenanceInProgress && !_browser.IsPreparingAccountSession && !HasPending && !_browser.TryingLogin && !_browser.TryingLogout;
     private bool HasPending => Array.Exists(_attempts, attempt => attempt?.IsPending == true);
     internal bool IsCurrentAttempt(GameLaunchAttempt attempt)
         => !_disposed && attempt.ClientIndex >= 0 && attempt.ClientIndex < _attempts.Length
@@ -146,7 +146,7 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
             pending.Cancel();
             return;
         }
-        if (HasPending || !_slotEnabled[index]) return;
+        if (HasPending || _browser.IsPreparingAccountSession || !_slotEnabled[index]) return;
         if (_browser.TryingLogin || _browser.TryingLogout) return;
 
         if (_attempts[index] is { } previous) previous.Changed -= OnAttemptChanged;
@@ -188,7 +188,7 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
         {
             bool running = IsRunning(i);
             bool busy = !running && _attempts[i]?.IsPending == true;
-            bool canStart = !pending && !_browser.TryingLogin && !_browser.TryingLogout && _slotEnabled[i];
+            bool canStart = !pending && !_browser.IsPreparingAccountSession && !_browser.TryingLogin && !_browser.TryingLogout && _slotEnabled[i];
             buttons[i].Update(busy, running, !running && !_browser.IsMaintenanceInProgress && (busy || canStart));
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanLogin)));
@@ -223,7 +223,7 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
         if (e.PropertyName == nameof(WebViewManager.IsMaintenanceInProgress) && _browser.IsMaintenanceInProgress)
             foreach (var attempt in _attempts) attempt?.Cancel("브라우저 데이터 정리");
         if (e.PropertyName is not (nameof(WebViewManager.TryingLogin) or nameof(WebViewManager.TryingLogout)
-            or nameof(WebViewManager.IsMaintenanceInProgress))) return;
+            or nameof(WebViewManager.IsMaintenanceInProgress) or nameof(WebViewManager.IsPreparingAccountSession))) return;
         if (_dispatcher.HasThreadAccess) { if (!_disposed) Refresh(); }
         else _dispatcher.TryEnqueue(() => FatalErrorHandler.Current.RunCallback(
             () => { if (!_disposed) Refresh(); }, "GameLaunchCoordinator.BrowserChanged"));

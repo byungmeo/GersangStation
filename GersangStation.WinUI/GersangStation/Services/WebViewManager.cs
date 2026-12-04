@@ -1,4 +1,4 @@
-﻿#define DEBUGGING
+#define DEBUGGING
 
 using Core;
 using Core.Models;
@@ -31,7 +31,8 @@ public enum TryLoginResult
     NotFoundPw,
     VaultUnavailable,
     Busy,
-    NullWebview
+    NullWebview,
+    SessionUnverified
 }
 
 internal enum LoginAttemptStage
@@ -46,17 +47,11 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     #region Gersang Homepage Controller
     private static readonly TimeSpan LaunchRetryCooldown = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan WindowActivationRefreshMinimumInterval = TimeSpan.FromSeconds(5);
-    private static bool _roughLoginNoticeSuppressedForSession;
-    private static bool _roughLoginNoticeShowing;
-    private static Task? _roughLoginNoticeTask;
     private GameServer _cachedGameStartServer = GameServer.Korea_Live;
-    private string _cachedGameStartId = string.Empty;
     private int _cachedGameStartClientIndex = -1;
     private int _launchAttemptVersion;
     private GameLaunchAttempt? _launchAttempt;
     private CancellationTokenSource? _launchSocketCancellation;
-
-    private string _cachedInstallPath = "";
     private bool _tryingGameStart = false;
     public bool TryingGameStart
     {
@@ -90,8 +85,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     private string _loginAttemptTargetId = string.Empty;
     private LoginAttemptStage _loginAttemptStage = LoginAttemptStage.None;
     private Exception? _lastCredentialVaultException;
-    private string _roughLoginRecoveryTargetId = string.Empty;
-    private bool _roughLoginRecoveryBypassUsed;
     private bool _tryingLogout = false;
     public bool TryingLogout
     {
@@ -123,7 +116,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
     public event EventHandler? LoggedInChanged;
     private string _loggedInMemberId = "";
-    private bool _wasRoughLoggedIn;
     public string LoggedInMemberId
     {
         get => _loggedInMemberId;
@@ -140,10 +132,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     private const string Url_Gersang_Main = "https://www.gersang.co.kr";
     private const string Url_Gersang_Main_Apex = "https://gersang.co.kr";
     private const string Url_Gersang_Otp = "https://www.gersang.co.kr/member/otp.gs";
-    private const string Url_Gersang_Logout = "https://www.gersang.co.kr/member/logoutProc.gs";
+    private const string GersangLogoutPath = "/member/logoutProc.gs";
     private const string Url_Gersang_IpBlockedFaq = "https://www.gersang.co.kr/customer/faq_view.gs?str_thread=00&str_sthread=&str_word=IP&cateUid=52&uid=373&page=1";
     private Uri? _pendingNavigationUri;
-    private Uri? _pendingPostLoginEventUri;
     private string? _pendingHtmlContent;
     private bool _initialHomeNavigationCompleted;
     private bool _isDisplayingHtmlDocument;
@@ -151,9 +142,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
     private const string TryLoginScript = $"document.getElementById('btn_Login').click()";
     private const string SubmitOtpScript = $"document.querySelector('form[action=\"otpProc.gs\"]').submit()";
-    private static string InputIdScript(string id) => $"document.getElementById('GSuserID').value = '{id}'";
-    private static string InputPwScript(string pw) => $"document.getElementById('GSuserPW').value = '{pw}'";
-    private static string InputOtpScript(string otpCode) => $"document.getElementById('GSotpNo').value = '{otpCode}'";
+    private static string InputIdScript(string id) => $"document.getElementById('GSuserID').value = {JsonSerializer.Serialize(id)}";
+    private static string InputPwScript(string pw) => $"document.getElementById('GSuserPW').value = {JsonSerializer.Serialize(pw)}";
+    private static string InputOtpScript(string otpCode) => $"document.getElementById('GSotpNo').value = {JsonSerializer.Serialize(otpCode)}";
     private static string SocketStartScript(string serverParam) => $"startRetry = setTimeout(\"socketStart('{serverParam}')\", 2000);";
     private const string DetectAuthenticatedDomStateScript =
         """
@@ -191,30 +182,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         _launchSocketCancellation?.Cancel();
         if (_cachedGameStartClientIndex >= 0 && _cachedGameStartClientIndex < 3)
             _gameStarter.CancelStart(_cachedGameStartServer, _cachedGameStartClientIndex, reason, _launchAttempt);
-
-        _cachedGameStartId = string.Empty;
         _cachedGameStartClientIndex = -1;
-        _cachedInstallPath = string.Empty;
-        ResetRoughLoginRecoveryState();
         TryingGameStart = false;
-    }
-
-    /// <summary>
-    /// memberID 쿠키를 모르는 rough 로그인 복구 상태를 초기화합니다.
-    /// </summary>
-    private void ResetRoughLoginRecoveryState()
-    {
-        _roughLoginRecoveryTargetId = string.Empty;
-        _roughLoginRecoveryBypassUsed = false;
-    }
-
-    /// <summary>
-    /// 현재 로그인 시도 대상을 같은 계정으로 이어가는 중인지 확인합니다.
-    /// </summary>
-    private bool IsCurrentLoginAttemptTarget(string id)
-    {
-        return !string.IsNullOrWhiteSpace(_loginAttemptTargetId)
-            && LoginIdComparer.EqualsForComparison(_loginAttemptTargetId, id);
     }
 
     /// <summary>
@@ -262,81 +231,12 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         TryingLogin = false;
     }
 
-    /// <summary>
-    /// 러프 로그인 상태에 진입했을 때 안내 다이얼로그를 표시하고 사용자가 닫을 때까지 기다립니다.
-    /// </summary>
-    private async Task WaitForRoughLoginNoticeAsync()
-    {
-        if (_roughLoginNoticeSuppressedForSession)
-            return;
-
-        Task? existingTask = _roughLoginNoticeTask;
-        if (existingTask is not null && !existingTask.IsCompleted)
-        {
-            await existingTask;
-            return;
-        }
-
-        _roughLoginNoticeTask = _webview.DispatcherQueue.RunOrEnqueueAsync(async () =>
-        {
-            if (_roughLoginNoticeSuppressedForSession || _roughLoginNoticeShowing)
-                return;
-
-            _roughLoginNoticeShowing = true;
-            try
-            {
-                await ShowRoughLoginNoticeDialogAsync();
-            }
-            finally
-            {
-                _roughLoginNoticeShowing = false;
-            }
-        });
-
-        try
-        {
-            await _roughLoginNoticeTask;
-        }
-        finally
-        {
-            if (_roughLoginNoticeTask?.IsCompleted == true)
-                _roughLoginNoticeTask = null;
-        }
-    }
-
-    /// <summary>
-    /// 러프 로그인 감지 시 안내 및 제보 요청 다이얼로그를 표시합니다.
-    /// </summary>
-    private async Task ShowRoughLoginNoticeDialogAsync()
-    {
-        ContentDialog dialog = new()
-        {
-            XamlRoot = _currentWindow.Content.XamlRoot,
-            Title = "로그인 ID 확인 실패",
-            Content =
-                "로그인에 성공하였지만 홈페이지에 로그인 된 ID를 확인하는데 실패하였습니다.\n" +
-                "현재 이 상황과 관련하여 정보를 수집하고 있습니다.\n" +
-                "잠시 시간 내주시어 문의 채널을 통해 말씀주시면 테스트 방법을 알려드리겠습니다.\n" +
-                "프로그램을 킨 동안 이 메시지를 표시하지 않으시려면 \"다음부터 표시하지 않음\" 버튼을 눌러주세요.",
-            PrimaryButtonText = "확인",
-            SecondaryButtonText = "다음부터 표시하지 않음",
-            DefaultButton = ContentDialogButton.Primary
-        };
-
-        ContentDialogResult result = await ShowBrowserDialogAsync(dialog);
-        if (result == ContentDialogResult.Secondary)
-            _roughLoginNoticeSuppressedForSession = true;
-    }
-
-    /// <summary>
-    /// 본인 인증 문서는 보존하고, 사용자가 버튼으로 브라우저를 열도록 안내합니다.
-    /// </summary>
     private void ShowPhoneVerificationGuide()
     {
         GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
         if (attempt is not null) attempt.PreserveDocumentOnCancel = true;
         ResetLoginAttemptState();
-        ClearPendingPostLoginEventPage();
+        _postLoginDestination = null;
         TryingLogout = false;
         CancelPendingGameStart("휴대폰 본인 인증 필요");
         IsBusy = false;
@@ -385,15 +285,12 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         _pendingNavigationUri = null;
         _pendingHtmlContent = null;
-        ClearPendingPostLoginEventPage();
+        _postLoginDestination = null;
         ResetLoginAttemptState();
         TryingLogout = false;
         TryingGameStart = false;
-        _cachedGameStartId = string.Empty;
         _cachedGameStartClientIndex = -1;
-        _cachedInstallPath = string.Empty;
         _launchAttempt = null;
-        ResetRoughLoginRecoveryState();
         IsBusy = false;
 
         Debug.WriteLine($"[WebViewManager] 실행 취소. server:{server}, clientIndex:{clientIndex}, reason:{reason}");
@@ -439,9 +336,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         // 재진입/재시도 중 서버 선택이 바뀌어도, 사용자가 버튼을 누른 순간의 서버/경로를 끝까지 유지합니다.
         _cachedGameStartServer = selectedServer;
-        _cachedGameStartId = id;
         _cachedGameStartClientIndex = clientIndex;
-        _cachedInstallPath = installPath;
 
         if (!_gameStarter.TryBeginStart(selectedServer, clientIndex, installPath, id, attempt))
         {
@@ -449,23 +344,16 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             return false;
         }
 
-        int attemptVersion = _launchAttemptVersion;
         await InitializeAsync().WaitAsync(attempt.Token);
+        SiteSession site = await PrepareAccountSessionAsync(id, attempt);
         EnsureLaunchAttempt(attempt);
-        _lifetime.Token.ThrowIfCancellationRequested();
-        if (attemptVersion != _launchAttemptVersion)
-            return false;
-
-        // 게임 실행 시도는 현재 위치와 관계없이 거상 메인 페이지에서 다시 이어갑니다.
-        if (!IsGersangMainPage(_webview.Source) || !_session.IsDocumentReady)
-        {
-            TryingGameStart = true;
-            if (!IsGersangMainPage(_webview.Source))
-                NavigateToGersangMain("게임 실행");
-            return true;
-        }
-
-        TryLoginResult tryLoginResult = await TryLoginCoreAsync(id, false, attempt);
+        bool authenticated = site.Matches(id) && IsGersangMainPage(_webview.Source);
+        TryingGameStart = true;
+        TryLoginResult tryLoginResult = authenticated
+            ? TryLoginResult.Success
+            : site.Status == SiteSessionStatus.SignedOut
+                ? await SubmitLoginCredentialsAsync(id, attempt)
+                : TryLoginResult.SessionUnverified;
         EnsureLaunchAttempt(attempt);
         switch (tryLoginResult)
         {
@@ -495,45 +383,30 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             case TryLoginResult.NullWebview:
                 CancelPendingGameStart("WebView 없음");
                 return false;
+            case TryLoginResult.SessionUnverified:
+                const string unverified = "요청한 계정의 로그인 상태를 확인할 수 없습니다.";
+                attempt.Fail(unverified);
+                QueueLoginFailureNotice(unverified, attempt);
+                return false;
             case TryLoginResult.Busy:
                 return false;
             default:
                 throw new ArgumentOutOfRangeException(nameof(tryLoginResult), tryLoginResult, null);
         }
 
-        TryingGameStart = true;
-        _cachedInstallPath = installPath;
-        Debug.WriteLine($"TryGameStart id:{id}, _cachedInstallPath: {_cachedInstallPath}");
-
-        // 이 시점에 로그인을 하고 있지 않다면 이미 로그인 되어있고 실행 가능한 상태
-        if (!TryingLogin)
-        {
-            await GameStart(_cachedInstallPath);
-            if (ReferenceEquals(_launchAttempt, attempt))
-            {
-                _cachedInstallPath = string.Empty;
-                _cachedGameStartId = string.Empty;
-                _cachedGameStartClientIndex = -1;
-            }
-        }
-
+        if (authenticated)
+            await FinishGameStartAsync(attempt);
         return true;
     }
 
-    /// <summary>
-    /// 현재 로그인 세션을 로그아웃 페이지로 이동시켜 정리합니다.
-    /// </summary>
-    public Task TryLogout(GameLaunchAttempt? attempt = null)
-        => _session.RunOperationAsync(() => TryLogoutCoreAsync(attempt));
-
-    private async Task TryLogoutCoreAsync(GameLaunchAttempt? attempt)
+    private async Task FinishGameStartAsync(GameLaunchAttempt attempt)
     {
-        await InitializeAsync();
-        EnsureLaunchAttempt(attempt);
-        _lifetime.Token.ThrowIfCancellationRequested();
-        _isDisplayingHtmlDocument = false;
-        TryingLogout = true;
-        _session.Navigate(Url_Gersang_Logout);
+        await GameStart();
+        if (ReferenceEquals(_launchAttempt, attempt))
+        {
+            _cachedGameStartClientIndex = -1;
+            IsBusy = false;
+        }
     }
 
     private static bool IsGersangHost(string host)
@@ -560,54 +433,10 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         if (!IsGersangDomain(uri))
             return false;
 
-        string absoluteUri = uri!.AbsoluteUri;
-        string path = uri.AbsolutePath;
+        string path = uri!.AbsolutePath;
         return string.IsNullOrEmpty(path)
             || path == "/"
-            || absoluteUri.Contains("main/index.gs", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// 계정 전환 후 복원할 수 있는 거상 이벤트 페이지인지 확인합니다.
-    /// </summary>
-    private static bool IsGersangEventPage(Uri? uri)
-    {
-        if (!IsGersangDomain(uri))
-            return false;
-
-        string path = uri!.AbsolutePath;
-        return path.Equals("/event", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/event/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// 브라우저 계정 전환 중이면 현재 이벤트 페이지를 로그인 완료 후 복원 대상으로 보관합니다.
-    /// </summary>
-    private void CapturePendingPostLoginEventPageIfNeeded()
-    {
-        if (TryingGameStart || _webview?.Source is not Uri source || !IsGersangEventPage(source))
-            return;
-
-        _pendingPostLoginEventUri = source;
-    }
-
-    /// <summary>
-    /// 보관된 이벤트 페이지가 있으면 로그인 완료 후 다시 이동합니다.
-    /// </summary>
-    private bool TryNavigateToPendingPostLoginEventPage()
-    {
-        if (_webview is null || _pendingPostLoginEventUri is not Uri pendingUri)
-            return false;
-
-        _pendingPostLoginEventUri = null;
-        _isDisplayingHtmlDocument = false;
-        _session.Navigate(pendingUri.AbsoluteUri);
-        return true;
-    }
-
-    private void ClearPendingPostLoginEventPage()
-    {
-        _pendingPostLoginEventUri = null;
+            || path.Equals("/main/index.gs", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -620,21 +449,38 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         _session.Navigate(Url_Gersang_Main);
     }
 
-    /// <summary>
-    /// 현재 페이지 상태를 고려해 거상 로그인 과정을 진행합니다.
-    /// </summary>
     public Task<TryLoginResult> TryLogin(string id)
-        => IsMaintenanceInProgress ? Task.FromResult(TryLoginResult.Busy)
+        => IsMaintenanceInProgress || IsPreparingAccountSession
+            ? Task.FromResult(TryLoginResult.Busy)
             : _session.RunOperationAsync(() => TryLoginTrackedAsync(id));
 
     private async Task<TryLoginResult> TryLoginTrackedAsync(string id)
     {
-        if (_launchAttempt?.IsPending == true || TryingLogin || TryingLogout) return TryLoginResult.Busy;
-        // 초기화 대기 중에도 공유 브라우저를 선점해 게임 실행 요청이 끼어들지 않게 합니다.
+        if (_launchAttempt?.IsPending == true || TryingLogin || TryingLogout)
+            return TryLoginResult.Busy;
+        if (string.IsNullOrWhiteSpace(id))
+            return TryLoginResult.InvalidId;
+        if (LoggedIn && LoginIdComparer.EqualsForComparison(LoggedInMemberId, id))
+        {
+            _removedAccountKeys.Remove(LoginIdComparer.NormalizeForComparison(id));
+            return TryLoginResult.Success;
+        }
+
+        _postLoginDestination = CaptureBrowserDestination();
         TryingLogin = true;
         try
         {
-            TryLoginResult result = await TryLoginCoreAsync(id, continueExistingAttempt: false);
+            await InitializeAsync();
+            SiteSession site = await PrepareAccountSessionAsync(id, null);
+            if (site.Matches(id))
+            {
+                ReturnToRequestedPage();
+                return TryLoginResult.Success;
+            }
+            if (site.Status != SiteSessionStatus.SignedOut)
+                return TryLoginResult.SessionUnverified;
+
+            TryLoginResult result = await SubmitLoginCredentialsAsync(id, null);
             if (result == TryLoginResult.VaultUnavailable && _lastCredentialVaultException is { } exception)
                 App.ExceptionHandler.RecordRecoverable(exception, "WebViewManager.TryLogin.CredentialVault");
             return result;
@@ -642,136 +488,46 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         catch
         {
             ResetLoginAttemptState();
-            ClearPendingPostLoginEventPage();
             throw;
         }
+        finally
+        {
+            if (!HasPendingLoginAttempt())
+            {
+                ResetLoginAttemptState();
+                _postLoginDestination = null;
+                IsBusy = false;
+            }
+        }
     }
 
-    /// <summary>
-    /// 현재 보류 중인 로그인 시도를 이어서 진행합니다.
-    /// </summary>
-    private async Task<TryLoginResult> ContinuePendingLoginAttemptAsync()
+    private async Task<TryLoginResult> SubmitLoginCredentialsAsync(string id, GameLaunchAttempt? launchAttempt)
     {
-        if (!HasPendingLoginAttempt())
-            return TryLoginResult.InvalidId;
-
-        return await TryLoginCoreAsync(_loginAttemptTargetId, continueExistingAttempt: true,
-            _launchAttempt?.IsPending == true ? _launchAttempt : null);
-    }
-
-    /// <summary>
-    /// 새 로그인 시도를 시작하거나, 로그아웃/메인 페이지 이동 뒤 동일 시도를 이어서 진행합니다.
-    /// </summary>
-    private async Task<TryLoginResult> TryLoginCoreAsync(string id, bool continueExistingAttempt,
-        GameLaunchAttempt? launchAttempt = null)
-    {
-        await InitializeAsync();
         EnsureLaunchAttempt(launchAttempt);
-        _lifetime.Token.ThrowIfCancellationRequested();
-
-        bool isContinuingAttempt = continueExistingAttempt && HasPendingLoginAttempt() && IsCurrentLoginAttemptTarget(id);
-
         _lastCredentialVaultException = null;
-        if (!isContinuingAttempt)
+        if (!IsGersangDomain(_webview.Source) || !_session.IsDocumentReady
+            || (!IsGersangMainPage(_webview.Source) && _webview.Source!.AbsolutePath != "/member/login.gs"))
+            return TryLoginResult.SessionUnverified;
+
+        PasswordVaultHelper.PasswordVaultReadResult password = PasswordVaultHelper.TryGetPassword(id);
+        if (!password.Success)
         {
-            ResetLoginAttemptState();
-            ClearPendingPostLoginEventPage();
-        }
-
-        if (string.IsNullOrWhiteSpace(id))
-            return TryLoginResult.InvalidId;
-
-        if (LoggedIn)
-        {
-            if (!string.IsNullOrWhiteSpace(LoggedInMemberId)
-                && LoginIdComparer.EqualsForComparison(LoggedInMemberId, id))
-            {
-                // 로그인 하려는 아이디와 현재 로그인 된 아이디가 같으면 로그인 할 필요 없다
-                ResetRoughLoginRecoveryState();
-                ResetLoginAttemptState();
-                Debug.WriteLine("이미 동일한 계정으로 로그인 되어 있으므로 로그인 과정을 스킵합니다.");
-                return TryLoginResult.Success;
-            }
-
-            if (!string.IsNullOrWhiteSpace(LoggedInMemberId))
-            {
-                // 로그아웃 해야 한다
-                Debug.WriteLine("다른 계정으로 로그인 되어 있으므로 로그아웃 후 로그인을 시도합니다.");
-                CapturePendingPostLoginEventPageIfNeeded();
-                BeginLoginAttempt(id);
-                await TryLogout(launchAttempt);
-                return TryLoginResult.Success;
-            }
-
-            if (string.Equals(_roughLoginRecoveryTargetId, id, StringComparison.Ordinal)
-                && !_roughLoginRecoveryBypassUsed)
-            {
-                _roughLoginRecoveryBypassUsed = true;
-                ResetLoginAttemptState();
-                Debug.WriteLine("[WebViewManager] rough 로그인 복구 후에도 memberID를 확인하지 못했습니다. 무한 로그인을 막기 위해 현재 세션으로 진행합니다.");
-                TryNavigateToPendingPostLoginEventPage();
-                return TryLoginResult.Success;
-            }
-
-            Debug.WriteLine("[WebViewManager] 로그인 상태는 확인됐지만 memberID 쿠키를 찾지 못했습니다. 선택된 계정으로 다시 로그인하기 위해 로그아웃합니다.");
-            _roughLoginRecoveryTargetId = id;
-            _roughLoginRecoveryBypassUsed = false;
-            CapturePendingPostLoginEventPageIfNeeded();
-            BeginLoginAttempt(id);
-            await TryLogout(launchAttempt);
-            return TryLoginResult.Success;
-        }
-
-        PasswordVaultHelper.PasswordVaultReadResult passwordResult = PasswordVaultHelper.TryGetPassword(id);
-        if (!passwordResult.Success)
-        {
-            _lastCredentialVaultException = passwordResult.Exception;
-            ResetLoginAttemptState();
-            ClearPendingPostLoginEventPage();
+            _lastCredentialVaultException = password.Exception;
             return TryLoginResult.VaultUnavailable;
         }
-
-        string? pw = passwordResult.HasCredential ? passwordResult.Password : null;
-        if (string.IsNullOrWhiteSpace(pw))
-        {
-            ResetLoginAttemptState();
-            ClearPendingPostLoginEventPage();
+        if (string.IsNullOrWhiteSpace(password.Password))
             return TryLoginResult.NotFoundPw;
-        }
 
-        if (!isContinuingAttempt)
-            CapturePendingPostLoginEventPageIfNeeded();
-
-        if (!isContinuingAttempt)
-            BeginLoginAttempt(id);
-        else
-            TryingLogin = true;
-
-        if (HasSubmittedLoginCredentials())
-        {
-            Debug.WriteLine("[WebViewManager] 현재 로그인 시도에서는 이미 로그인 폼을 제출했습니다. 자동 재제출은 건너뜁니다.");
-            return TryLoginResult.Success;
-        }
-
-        // 로그인 시도는 현재 위치와 관계없이 거상 메인 페이지에서 다시 이어갑니다.
-        if (!IsGersangMainPage(_webview.Source) || !_session.IsDocumentReady)
-        {
-            if (!IsGersangMainPage(_webview.Source))
-                NavigateToGersangMain("로그인");
-            return TryLoginResult.Success;
-        }
-
+        BeginLoginAttempt(id);
         ulong navigationId = _session.NavigationId;
         await _session.ExecuteScriptAsync(InputIdScript(id));
         _session.EnsureCurrentDocument(navigationId);
         EnsureLaunchAttempt(launchAttempt);
-        await _session.ExecuteScriptAsync(InputPwScript(pw));
+        await _session.ExecuteScriptAsync(InputPwScript(password.Password));
         _session.EnsureCurrentDocument(navigationId);
         EnsureLaunchAttempt(launchAttempt);
-        // click 직후 새 문서 이벤트가 도착해도 재제출하지 않도록 먼저 기록합니다.
         MarkLoginCredentialsSubmitted();
         await _session.ExecuteScriptAsync(TryLoginScript);
-
         return TryLoginResult.Success;
     }
 
@@ -939,13 +695,19 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// <summary>
     /// 로그인 이후 실제 게임 실행 직전 검사를 수행하고 선택 당시 서버 기준으로 실행을 이어갑니다.
     /// </summary>
-    private async Task GameStart(string clientInstallPath)
+    private async Task GameStart()
     {
         if (!TryingGameStart)
             return;
         GameLaunchAttempt? attempt = _launchAttempt;
         if (attempt is null) return;
         EnsureLaunchAttempt(attempt);
+        if (!IsGersangMainPage(_webview.Source) || !LoggedIn
+            || !LoginIdComparer.EqualsForComparison(LoggedInMemberId, attempt.AccountId))
+        {
+            FailPendingLogin();
+            return;
+        }
         TryingGameStart = false;
 
         // 서버 콤보박스가 나중에 바뀌어도, 이미 눌린 실행 요청은 원래 서버 기준으로 끝까지 처리합니다.
@@ -955,171 +717,84 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         await StartGameThroughLocalSocketAsync(attempt, param);
     }
 
-    /// <summary>
-    /// 게임 실행 중 로그인 폼을 이미 한 번 제출했는데도 메인 페이지 비로그인 상태로 돌아오면 자동 재시도를 중단합니다.
-    /// </summary>
-    private void CancelRepeatedGameStartLoginAttempt()
+    private async Task UpdateLoginStateAsync()
     {
-        const string message = "로그인 완료 여부를 확인할 수 없습니다.";
-
-        Debug.WriteLine("[WebViewManager] 게임 실행 로그인 재시도 루프를 감지하여 자동 재시도를 중단합니다.");
-        GameLaunchAttempt? failedAttempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
-        CancelLaunchAttemptWithRetryCooldown("로그인 상태 확인 실패");
-        QueueLoginFailureNotice(message, failedAttempt);
-    }
-
-    private async Task UpdateLoginStateByCookieAsync()
-    {
-        if (IsMaintenanceInProgress || !_session.IsReady || _disposed)
+        if (!IsGersangDomain(_webview.Source))
             return;
 
-        var core = _session.GetReadyCore();
-        ulong navigationId = _session.NavigationId;
         int attemptVersion = _launchAttemptVersion;
-
-        bool previousLoggedIn = LoggedIn;
-        string previousLoggedInMemberId = LoggedInMemberId;
-
-        (string updatedLoggedInMemberId, string cookieDebugSummary) =
-            await TryGetLoggedInMemberIdFromCookiesAsync(core);
-        DomLoginState? domLoginState = null;
-        bool isRoughLoggedIn = false;
-        if (string.IsNullOrWhiteSpace(updatedLoggedInMemberId)
-            && (TryingLogin || TryingGameStart))
-        {
-            domLoginState = await TryDetectLoggedInFromDomAsync();
-            isRoughLoggedIn = domLoginState?.LooksAuthenticated == true;
-        }
-
+        ulong navigationId = _session.NavigationId;
+        SiteSession site = await ObserveSiteSessionAsync(_session.OperationToken);
+        if (attemptVersion != _launchAttemptVersion || IsPreparingAccountSession)
+            return;
         _session.EnsureCurrentDocument(navigationId);
+        ApplySiteSession(site);
 
-        if (attemptVersion != _launchAttemptVersion)
-            throw new OperationCanceledException("로그인 요청이 변경되었습니다.");
+        if (!HasPendingLoginAttempt() || !HasSubmittedLoginCredentials())
+            return;
 
-        bool enteredRoughLogin = isRoughLoggedIn && !_wasRoughLoggedIn;
-        _wasRoughLoggedIn = isRoughLoggedIn;
-
-        bool updatedLoggedIn = !string.IsNullOrWhiteSpace(updatedLoggedInMemberId) || isRoughLoggedIn;
-        bool isLoggedInMemberIdChanged = !string.Equals(previousLoggedInMemberId, updatedLoggedInMemberId, StringComparison.Ordinal);
-        bool isLoggedInChanged = previousLoggedIn != updatedLoggedIn;
-        LoggedInMemberId = updatedLoggedInMemberId;
-        LoggedIn = updatedLoggedIn;
-        if (!string.IsNullOrWhiteSpace(updatedLoggedInMemberId))
-            ResetRoughLoginRecoveryState();
-        if (isLoggedInMemberIdChanged || isLoggedInChanged)
-            LoggedInChanged?.Invoke(this, EventArgs.Empty);
-        Debug.WriteLine($"TryingLogin: {TryingLogin}, IsLoggedIn: {LoggedIn}, LoggedInMemberId: {LoggedInMemberId}, RoughLoggedIn: {isRoughLoggedIn}");
-
-        if (string.IsNullOrWhiteSpace(updatedLoggedInMemberId))
+        if (site.Matches(_loginAttemptTargetId))
         {
-            Debug.WriteLine($"[WebViewManager] memberID 쿠키를 찾지 못했습니다. CurrentSource: {_currentSource}, CookieLookups: {cookieDebugSummary}");
-            if (domLoginState is not null)
+            if (TryingGameStart && _launchAttempt is { IsPending: true } attempt)
             {
-                Debug.WriteLine(
-                    $"[WebViewManager] DOM 로그인 판정. LooksAuthenticated:{domLoginState.LooksAuthenticated}, HasHeaderLoginLink:{domLoginState.HasHeaderLoginLink}, HasHeaderLogoutLink:{domLoginState.HasHeaderLogoutLink}, HasHeaderMyPageLink:{domLoginState.HasHeaderMyPageLink}, Location:{domLoginState.LocationHref}");
-            }
-        }
-
-        if (enteredRoughLogin)
-            await WaitForRoughLoginNoticeAsync();
-
-        _session.EnsureCurrentDocument(navigationId);
-        if (attemptVersion != _launchAttemptVersion)
-            throw new OperationCanceledException("로그인 요청이 변경되었습니다.");
-
-        bool isOnGersangMainPage =
-            Uri.TryCreate(_currentSource, UriKind.Absolute, out Uri? currentUri)
-            && IsGersangMainPage(currentUri);
-
-        if (LoggedIn)
-        {
-            bool shouldRestoreEventPage = !TryingGameStart && _pendingPostLoginEventUri is not null;
-            ResetLoginAttemptState();
-
-            if (TryingGameStart)
-            {
-                if (isOnGersangMainPage)
+                if (!IsGersangMainPage(_webview.Source))
                 {
-                    await TryGameStart(_cachedGameStartId, _cachedGameStartClientIndex);
-                }
-                else
-                {
-                    NavigateToGersangMain("게임 실행");
-                }
-            }
-            else if (shouldRestoreEventPage)
-            {
-                TryNavigateToPendingPostLoginEventPage();
-            }
-        }
-        else
-        {
-            if (TryingLogout)
-            {
-                TryingLogout = false;
-                if (HasPendingLoginAttempt())
-                    await ContinuePendingLoginAttemptAsync();
-            }
-            else if (HasPendingLoginAttempt())
-            {
-                if (HasSubmittedLoginCredentials())
-                {
-                    if (isOnGersangMainPage)
+                    // Site authentication can finish on a different official page.
+                    // Recheck the same account on the main page before using its launch script.
+                    SiteSession main = await PrepareAccountSessionAsync(attempt.AccountId, attempt);
+                    EnsureLaunchAttempt(attempt);
+                    if (!main.Matches(attempt.AccountId) || !IsGersangMainPage(_webview.Source))
                     {
-                        if (TryingGameStart)
-                            CancelRepeatedGameStartLoginAttempt();
-                        else
-                        {
-                            Debug.WriteLine("[WebViewManager] 로그인 폼은 이미 한 번 제출되었습니다. 메인 페이지에서 자동 재시도 없이 로그인 시도를 종료합니다.");
-                            ResetLoginAttemptState();
-                            ClearPendingPostLoginEventPage();
-                        }
-
+                        FailPendingLogin();
                         return;
                     }
                 }
-                else
-                {
-                    await ContinuePendingLoginAttemptAsync();
-                }
+                ResetLoginAttemptState();
+                await FinishGameStartAsync(attempt);
             }
-            else if (TryingGameStart
-                && isOnGersangMainPage
-                && !string.IsNullOrWhiteSpace(_cachedGameStartId)
-                && _cachedGameStartClientIndex is >= 0 and < 3)
+            else
             {
-                await TryGameStart(_cachedGameStartId, _cachedGameStartClientIndex);
+                ResetLoginAttemptState();
+                ReturnToRequestedPage();
             }
+            return;
+        }
+
+        if (IsGersangMainPage(_webview.Source) || site.Status == SiteSessionStatus.Authenticated)
+            FailPendingLogin();
+    }
+
+    private void FailPendingLogin()
+    {
+        const string message = "요청한 계정의 로그인 상태를 확인할 수 없습니다.";
+        if (TryingGameStart && _launchAttempt?.IsPending == true)
+        {
+            var failedAttempt = _launchAttempt;
+            CancelLaunchAttemptWithRetryCooldown("로그인 상태 확인 실패");
+            QueueLoginFailureNotice(message, failedAttempt);
+        }
+        else
+        {
+            ResetLoginAttemptState();
+            _postLoginDestination = null;
+            QueueLoginFailureNotice(message);
         }
     }
 
-    /// <summary>
-    /// 현재 페이지와 거상 루트 도메인 후보들에서 로그인 식별 쿠키를 조회합니다.
-    /// </summary>
-    private async Task<(string MemberId, string DebugSummary)> TryGetLoggedInMemberIdFromCookiesAsync(CoreWebView2 core)
+    private async Task<string> TryGetLoggedInMemberIdFromCookiesAsync(CoreWebView2 core)
     {
-        List<string> cookieDebugEntries = [];
         ulong navigationId = _session.NavigationId;
-
-        foreach (string lookupUri in BuildCookieLookupUris(_currentSource))
+        foreach (string lookupUri in BuildCookieLookupUris(core.Source))
         {
-            IReadOnlyList<CoreWebView2Cookie> cookies = await core.CookieManager.GetCookiesAsync(lookupUri)
+            var cookies = await core.CookieManager.GetCookiesAsync(lookupUri)
                 .AsTask().WaitAsync(_session.OperationToken);
             _session.EnsureCurrentDocument(navigationId);
-            cookieDebugEntries.Add(
-                $"{lookupUri} => [{string.Join(", ", cookies.Select(cookie => $"{cookie.Name}@{cookie.Domain}{cookie.Path}"))}]");
-
-            foreach (CoreWebView2Cookie cookie in cookies)
-            {
-                if (string.Equals(cookie.Name, "memberID", StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(cookie.Value))
-                {
-                    return (cookie.Value, string.Join(" | ", cookieDebugEntries));
-                }
-            }
+            var cookie = cookies.FirstOrDefault(item => IsMemberIdCookie(item)
+                && !string.IsNullOrWhiteSpace(item.Value));
+            if (cookie is not null)
+                return cookie.Value;
         }
-
-        return (string.Empty, string.Join(" | ", cookieDebugEntries));
+        return string.Empty;
     }
 
     /// <summary>
@@ -1138,11 +813,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         catch (JsonException ex)
         {
             Debug.WriteLine($"[WebViewManager] DOM 로그인 판정 JSON 파싱 실패: {ex}");
-            return null;
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[WebViewManager] DOM 로그인 판정 실패: {ex}");
             return null;
         }
     }
@@ -1278,6 +948,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             return;
         _disposed = true;
         _lifetime.Cancel();
+        ClearRememberedAccounts();
         Debug.WriteLine($"[WebViewManager::Dispose]");
         _session.Failed -= OnSessionFailed;
         CancelPendingGameStart("브라우저 종료");
@@ -1348,6 +1019,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         LoggedInMemberId = string.Empty;
         CanGoBack = CanGoForward = false;
         _lifetime.Cancel();
+        ClearRememberedAccounts();
         LoggedInChanged?.Invoke(this, EventArgs.Empty);
         Exception failure = _session.FailureNotice;
         // WebView2 콜백 내부에서 모달 UI를 열지 않습니다.
@@ -1360,8 +1032,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         if (_webview is null) return;
 
-        _webview.NavigationStarting += OnNavigationStarting;
-        _webview.NavigationCompleted += OnNavigationCompleted;
         _webview.WebMessageReceived += OnWebMessageReceived;
     }
 
@@ -1369,8 +1039,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         if (_webview is null) return;
 
-        _webview.NavigationStarting -= OnNavigationStarting;
-        _webview.NavigationCompleted -= OnNavigationCompleted;
         _webview.WebMessageReceived -= OnWebMessageReceived;
     }
 
@@ -1380,6 +1048,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         if (core is null) return;
 
         _subscribedCore = core;
+        core.NavigationStarting += OnNavigationStarting;
+        core.NavigationCompleted += OnNavigationCompleted;
         core.SourceChanged += OnSourceChanged;
         core.FaviconChanged += OnAddressFaviconChanged;
         core.HistoryChanged += OnHistoryChanged;
@@ -1394,6 +1064,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         if (core is null) return;
 
         _subscribedCore = null;
+        core.NavigationStarting -= OnNavigationStarting;
+        core.NavigationCompleted -= OnNavigationCompleted;
         core.SourceChanged -= OnSourceChanged;
         core.FaviconChanged -= OnAddressFaviconChanged;
         core.HistoryChanged -= OnHistoryChanged;
@@ -1560,7 +1232,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         {
             if (attempt is not null) attempt.PreserveDocumentOnCancel = true;
             ResetLoginAttemptState();
-            ClearPendingPostLoginEventPage();
+            _postLoginDestination = null;
             TryingLogout = false;
             if (TryingGameStart || (_cachedGameStartClientIndex >= 0 && _cachedGameStartClientIndex < 3))
                 CancelPendingGameStart("OTP 직접 입력");
@@ -1571,7 +1243,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         else
         {
             ResetLoginAttemptState();
-            ClearPendingPostLoginEventPage();
+            _postLoginDestination = null;
             TryingLogout = false;
             if (TryingGameStart || (_cachedGameStartClientIndex >= 0 && _cachedGameStartClientIndex < 3))
                 CancelPendingGameStart("OTP 입력 취소");
@@ -1695,7 +1367,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         TryingLogout = false;
         ResetLoginAttemptState();
-        ClearPendingPostLoginEventPage();
+        _postLoginDestination = null;
 
         if (hasPendingGameStart)
         {
@@ -1788,7 +1460,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
     private async Task HandleDocumentLoadedAsync(CoreWebView2 sender, CoreWebView2DOMContentLoadedEventArgs args)
     {
-        if (IsMaintenanceInProgress || _disposed || !_session.IsCurrentDocument(args.NavigationId))
+        if (IsMaintenanceInProgress || IsPreparingAccountSession || _disposed || !_session.IsCurrentDocument(args.NavigationId))
             return;
 #if DEBUGGING
         Debug.WriteLine($"[WebView::OnDOMContentLoaded]");
@@ -1798,25 +1470,19 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         Debug.WriteLine($"\t- CoreWebView2.StatusBarText: {sender.StatusBarText}");
 #endif
         int attemptVersion = _launchAttemptVersion;
-        await UpdateLoginStateByCookieAsync();
-        if (attemptVersion != _launchAttemptVersion)
-            throw new OperationCanceledException("실행 요청이 변경되었습니다.");
-        _session.EnsureCurrentDocument(args.NavigationId);
-        if (TryingLogin && _currentSource.Contains(Url_Gersang_Otp))
+        if (HasPendingLoginAttempt() && HasSubmittedLoginCredentials()
+            && IsGersangDomain(_webview.Source) && _webview.Source!.AbsolutePath == "/member/otp.gs")
         {
             GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
             await _webview!.DispatcherQueue.RunOrEnqueueAsync(() => ShowOtpDialogAsync(false, attempt));
+            return;
         }
-
-        if (attemptVersion != _launchAttemptVersion)
-            throw new OperationCanceledException("실행 요청이 변경되었습니다.");
-        _session.EnsureCurrentDocument(args.NavigationId);
 
         if (sender.DocumentTitle.Contains("점검"))
         {
             TryingLogout = false;
             ResetLoginAttemptState();
-            ClearPendingPostLoginEventPage();
+            _postLoginDestination = null;
             TryingGameStart = false;
             CancelPendingGameStart("점검 페이지 진입");
         }
@@ -1824,8 +1490,13 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         if (Uri.TryCreate(sender.Source, UriKind.Absolute, out Uri? currentUri))
         {
             string absoluteUri = currentUri.AbsoluteUri;
+            if (currentUri.Scheme != "about")
+            {
+                _isDisplayingHtmlDocument = false;
+                _displayedHtmlContent = null;
+            }
 
-            if (absoluteUri.Contains("member/convert.gs", StringComparison.OrdinalIgnoreCase))
+            if (IsGersangDomain(currentUri) && currentUri.AbsolutePath == "/member/convert.gs")
             {
                 NavigateToGersangMain("계정 전환 페이지");
                 return;
@@ -1838,6 +1509,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             }
         }
 
+        await UpdateLoginStateAsync();
+        if (IsPreparingAccountSession) return;
         _session.EnsureCurrentDocument(args.NavigationId);
 
         if (attemptVersion != _launchAttemptVersion)
@@ -1858,7 +1531,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     private async void OnScriptDialogOpening(CoreWebView2 sender, CoreWebView2ScriptDialogOpeningEventArgs args)
         => await SafeExecution.RunHandledAsync(async () =>
         {
-            if (IsMaintenanceInProgress)
+            if (IsMaintenanceInProgress || IsPreparingAccountSession)
             {
                 // The user already confirmed losing site data. A beforeunload prompt must
                 // not trap the old document and prevent our about:blank navigation.
@@ -1940,15 +1613,23 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private void OnNavigationStarting(WebView2 sender, CoreWebView2NavigationStartingEventArgs args)
+    private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
     {
-        if (!_disposed && !args.Cancel)
+        if (_disposed || args.Cancel) return;
+        ++_addressFaviconVersion;
+        AddressFavicon = null;
+        AddressState.Begin(args.NavigationId, args.Uri);
+        if (IsMaintenanceInProgress || IsPreparingAccountSession) return;
+
+        if (Uri.TryCreate(args.Uri, UriKind.Absolute, out Uri? target) && IsGersangDomain(target)
+            && target.AbsolutePath.Equals(GersangLogoutPath, StringComparison.OrdinalIgnoreCase))
         {
-            ++_addressFaviconVersion;
-            AddressFavicon = null;
-            AddressState.Begin(args.NavigationId, args.Uri);
+            if (HasPendingLoginAttempt())
+                FailPendingLogin();
+            TryingLogout = true;
+            InvalidateActiveSession();
+            SetLoginState(string.Empty);
         }
-        if (IsMaintenanceInProgress) return;
 #if DEBUGGING
         Debug.WriteLine($"[WebView::OnNavigationStarting]");
         Debug.WriteLine($"\t- NavigationId: {args.NavigationId}");
@@ -1956,23 +1637,18 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         Debug.WriteLine($"\t- Uri: {args.Uri}");
         Debug.WriteLine($"\t- IsRedirected: {args.IsRedirected}");
         Debug.WriteLine($"\t- IsUserInitiated: {args.IsUserInitiated}");
-        Debug.WriteLine($"\t- RequestHeaders");
-        foreach (var kvp in args.RequestHeaders)
-        {
-            Debug.WriteLine($"\t\t- [{kvp.Key}, {kvp.Value}]");
-        }
 #endif
         IsBusy = true;
     }
 
-    private void OnNavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+    private void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
     {
         if (!_disposed && args.NavigationId == AddressState.NavigationId)
         {
             bool success = args.IsSuccess && args.HttpStatusCode < 400;
             AddressState.Complete(args.NavigationId, success);
-            if (success && sender.CoreWebView2 is { } core)
-                RefreshAddressFaviconAsync(core).FireAndForgetHandled("WebViewManager.AddressFavicon");
+            if (success)
+                RefreshAddressFaviconAsync(sender).FireAndForgetHandled("WebViewManager.AddressFavicon");
         }
 #if DEBUGGING
         Debug.WriteLine($"[WebView::OnNavigationCompleted]");
@@ -1981,6 +1657,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         Debug.WriteLine($"\t- HttpStatusCode: {args.HttpStatusCode}");
         Debug.WriteLine($"\t- WebErrorStatus: {args.WebErrorStatus}");
 #endif
+        if (IsPreparingAccountSession) return;
+        if (_session.IsCurrentDocument(args.NavigationId)) TryingLogout = false;
         if (IsMaintenanceInProgress || _disposed || !_session.IsCurrentDocument(args.NavigationId) || args.IsSuccess)
             return;
 
@@ -1999,19 +1677,19 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
     internal void GoBack()
     {
-        if (!IsMaintenanceInProgress && !_disposed && _session.IsReady && CanGoBack)
+        if (!IsMaintenanceInProgress && !IsPreparingAccountSession && !_disposed && _session.IsReady && CanGoBack)
             _session.GetReadyCore().GoBack();
     }
 
     internal void GoForward()
     {
-        if (!IsMaintenanceInProgress && !_disposed && _session.IsReady && CanGoForward)
+        if (!IsMaintenanceInProgress && !IsPreparingAccountSession && !_disposed && _session.IsReady && CanGoForward)
             _session.GetReadyCore().GoForward();
     }
 
     internal void Refresh()
     {
-        if (IsMaintenanceInProgress) return;
+        if (IsMaintenanceInProgress || IsPreparingAccountSession) return;
         _session.RunOperationAsync(RefreshAsync).FireAndForgetHandled("WebViewManager.Refresh");
     }
 
@@ -2019,7 +1697,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         await InitializeAsync();
         _lifetime.Token.ThrowIfCancellationRequested();
-        _session.Reload();
+        if (!IsPreparingAccountSession)
+            _session.Reload();
     }
 
     /// <summary>
@@ -2027,7 +1706,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// </summary>
     internal void RefreshAfterWindowActivation()
     {
-        if (IsMaintenanceInProgress || _launchAttempt?.IsPending == true || TryingLogin || TryingGameStart || TryingLogout || IsBusy || _isDisplayingHtmlDocument)
+        if (IsMaintenanceInProgress || IsPreparingAccountSession || _launchAttempt?.IsPending == true || TryingLogin || TryingGameStart || TryingLogout || IsBusy || _isDisplayingHtmlDocument)
             return;
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -2044,7 +1723,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// </summary>
     private bool TryReload()
     {
-        if (_disposed || !_session.IsReady || !_session.IsDocumentReady
+        if (_disposed || IsPreparingAccountSession || !_session.IsReady || !_session.IsDocumentReady
             || _initialization?.IsCompletedSuccessfully != true)
             return false;
 
@@ -2074,7 +1753,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(uri);
 
-        if (IsMaintenanceInProgress || _disposed)
+        if (IsMaintenanceInProgress || IsPreparingAccountSession || _disposed)
             return;
 
         _pendingHtmlContent = null;
@@ -2089,7 +1768,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(htmlContent);
 
-        if (IsMaintenanceInProgress || _disposed)
+        if (IsMaintenanceInProgress || IsPreparingAccountSession || _disposed)
             return;
 
         _pendingNavigationUri = null;
@@ -2107,12 +1786,13 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// <summary>초기화 중 들어온 화면 이동은 가장 최근 요청 한 개만 실행합니다.</summary>
     private bool DispatchPendingNavigation()
     {
-        if (IsMaintenanceInProgress || _disposed || !_session.IsReady || !_initialHomeNavigationCompleted)
+        if (IsMaintenanceInProgress || IsPreparingAccountSession || _disposed || !_session.IsReady || !_initialHomeNavigationCompleted)
             return false;
         if (_pendingNavigationUri is Uri uri)
         {
             _pendingNavigationUri = null;
             _isDisplayingHtmlDocument = false;
+            _displayedHtmlContent = null;
             _session.Navigate(uri.AbsoluteUri);
             return true;
         }
@@ -2120,6 +1800,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         {
             _pendingHtmlContent = null;
             _isDisplayingHtmlDocument = true;
+            _displayedHtmlContent = html;
             _session.NavigateToHtml(html);
             return true;
         }

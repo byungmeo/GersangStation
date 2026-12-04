@@ -228,7 +228,11 @@ internal sealed partial class BrowserSession : IDisposable
 
     private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
     {
-        if (IsSuspended && !(_allowBlankNavigation && args.Uri == "about:blank"))
+        if (args.Cancel)
+            return;
+
+        if ((IsSuspended && !(_allowBlankNavigation && args.Uri == "about:blank"))
+            || (!IsSuspended && IsPreparingAccountSession && !AcceptAccountNavigation(args)))
         {
             args.Cancel = true;
             return;

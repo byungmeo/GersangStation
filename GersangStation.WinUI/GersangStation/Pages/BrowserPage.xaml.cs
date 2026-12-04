@@ -301,6 +301,12 @@ public sealed partial class WebViewPage : Page, INotifyPropertyChanged, IDisposa
             ShowBrowserLoginNotice("비밀번호를 불러오지 못했습니다",
                 "Windows 자격 증명 저장소에 접근하지 못해 로그인하지 못했습니다. 계정 설정에서 확인하거나 해결 방법을 확인한 후 다시 시도해 주세요.", true);
         }
+        else if (result == TryLoginResult.SessionUnverified)
+        {
+            SyncSelectedAccountToLoggedInState();
+            ShowBrowserLoginNotice("로그인 상태를 확인하지 못했습니다",
+                "거상 홈페이지에서 선택한 계정의 로그인 상태를 확인한 뒤 다시 시도해 주세요.", false);
+        }
     }
 
     private string _committedUrlText = "";   // 마지막으로 “확정된” 주소창 텍스트(ESC 복구용)
