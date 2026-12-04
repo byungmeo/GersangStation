@@ -14,8 +14,8 @@ namespace GersangStation.Services;
 /// <summary>일반 창 크기와 최대화 상태를 저장하고, 다음 실행 시 현재 화면에 맞게 복원합니다.</summary>
 internal sealed class WindowPlacementService : IDisposable
 {
-    private const int MinimumWidth = 960;
-    private const int MinimumHeight = 640;
+    private const int MinimumWidth = 1080;
+    private const int MinimumHeight = 760;
     private const uint ShowMaximized = 3;
     private const uint ShowMinimized = 2;
     private const uint RestoreToMaximized = 2;
