@@ -22,16 +22,16 @@
 
     <Grid>
         <Grid Padding="24" HorizontalAlignment="Stretch">
-            <Grid
-                MaxWidth="896"
-                HorizontalAlignment="Stretch"
-                RowSpacing="16">
+            <Grid MaxWidth="896" HorizontalAlignment="Stretch">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="게임 설치 및 경로 지정" />
+                <TextBlock
+                    Margin="0,0,0,16"
+                    Style="{ThemeResource TitleTextBlockStyle}"
+                    Text="게임 설치 및 경로 지정" />
 
                 <toolkit:Segmented
                     x:Name="Segmented_Server"
@@ -99,12 +99,12 @@
             IsHitTestVisible="False" />
         <TeachingTip
             x:Name="TeachingTip_InstallResult"
-            Target="{x:Bind InstallTeachingTipAnchor}"
             ActionButtonClick="TeachingTip_InstallResult_ActionButtonClick"
             CloseButtonContent="닫기"
             IsLightDismissEnabled="True"
             PlacementMargin="0"
             PreferredPlacement="Top"
-            TailVisibility="Collapsed" />
+            TailVisibility="Collapsed"
+            Target="{x:Bind InstallTeachingTipAnchor}" />
     </Grid>
 </Page>
