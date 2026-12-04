@@ -122,8 +122,8 @@
                     </controls:EventBanner.BannerContent>
                 </controls:EventBanner>
                 <Grid
-                    Canvas.ZIndex="1"
                     Background="Transparent"
+                    Canvas.ZIndex="1"
                     Visibility="{x:Bind local:StationPage.VisibleIf(EventLoad.IsOverlayVisible), Mode=OneWay}">
                     <ProgressRing
                         Width="48"
@@ -162,24 +162,28 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="18" Glyph="&#xE789;" />
+                    <StackPanel Orientation="Horizontal">
+                        <FontIcon
+                            Margin="0,0,8,0"
+                            FontSize="18"
+                            Glyph="&#xE789;" />
                         <TextBlock
+                            Margin="0,0,2,0"
                             FontSize="18"
                             FontWeight="Bold"
                             Text="게임 공지사항" />
                         <Button
                             x:Name="MoreGameAnnouncementsButton"
-                            Margin="0"
+                            Width="24"
+                            Height="24"
                             Padding="0"
-                            VerticalAlignment="Center"
+                            VerticalAlignment="Bottom"
                             AutomationProperties.Name="게임 공지사항 전체 보기"
                             Click="HomepageNotice_Click"
-                            CornerRadius="18"
                             Style="{ThemeResource SubtleButtonStyle}"
                             Tag="https://www.gersang.co.kr/news/notice.gs?GSbid=1001"
                             ToolTipService.ToolTip="게임 공지사항 전체 보기">
-                            <FontIcon FontSize="18" Glyph="&#xECC8;" />
+                            <FontIcon FontSize="16" Glyph="&#xECC8;" />
                         </Button>
                     </StackPanel>
                     <Grid Grid.Row="1" MinHeight="160">
@@ -220,8 +224,8 @@
                                 Visibility="{x:Bind local:StationPage.VisibleIf(HomepageNoticeLoad.IsEmpty), Mode=OneWay}" />
                         </StackPanel>
                         <Grid
-                            Canvas.ZIndex="1"
                             Background="Transparent"
+                            Canvas.ZIndex="1"
                             Visibility="{x:Bind local:StationPage.VisibleIf(HomepageNoticeLoad.IsOverlayVisible), Mode=OneWay}">
                             <ProgressRing
                                 Width="48"
@@ -305,8 +309,8 @@
                                 Visibility="{x:Bind local:StationPage.VisibleIf(GersangStationNoticeLoad.IsEmpty), Mode=OneWay}" />
                         </StackPanel>
                         <Grid
-                            Canvas.ZIndex="1"
                             Background="Transparent"
+                            Canvas.ZIndex="1"
                             Visibility="{x:Bind local:StationPage.VisibleIf(GersangStationNoticeLoad.IsOverlayVisible), Mode=OneWay}">
                             <ProgressRing
                                 Width="48"
