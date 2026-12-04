@@ -452,9 +452,12 @@ public static partial class AppDataManager
     private static AllServerClientSettings LoadAllServerClientSettings()
         => TryLoadAllServerClientSettings().Settings;
 
-    private static async Task<(AllServerClientSettings Settings, AppDataOperationResult Result)> LoadAllServerClientSettingsAsync()
+    private static async Task<(AllServerClientSettings Settings, AppDataOperationResult Result)> LoadAllServerClientSettingsAsync(
+        CancellationToken cancellationToken = default)
     {
-        (string? json, AppDataOperationResult readResult) = await ReadTextFromLocalFolderAsync(ClientSettingsFileName).ConfigureAwait(false);
+        (string? json, AppDataOperationResult readResult) =
+            await ReadTextFromLocalFolderAsync(ClientSettingsFileName, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         if (!readResult.Success)
             return (new AllServerClientSettings(), readResult);
 
@@ -484,12 +487,13 @@ public static partial class AppDataManager
     public static ClientSettings LoadServerClientSettings(GameServer server)
         => TryLoadServerClientSettings(server).Settings;
 
-    public static async Task<(ClientSettings Settings, AppDataOperationResult Result)> LoadServerClientSettingsAsync(GameServer server)
+    public static async Task<(ClientSettings Settings, AppDataOperationResult Result)> LoadServerClientSettingsAsync(
+        GameServer server, CancellationToken cancellationToken = default)
     {
-        await ClientSettingsGate.WaitAsync().ConfigureAwait(false);
+        await ClientSettingsGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var (all, result) = await LoadAllServerClientSettingsAsync().ConfigureAwait(false);
+            var (all, result) = await LoadAllServerClientSettingsAsync(cancellationToken).ConfigureAwait(false);
             if (!all.Servers.TryGetValue(server, out var s))
                 return (new ClientSettings(), result.Success ? Ok(nameof(LoadServerClientSettingsAsync), ClientSettingsFileName) : result);
             return (s, result.Success ? Ok(nameof(LoadServerClientSettingsAsync), ClientSettingsFileName) : result);
@@ -899,7 +903,8 @@ public static partial class AppDataManager
         }
     }
 
-    private static async Task<(string? Content, AppDataOperationResult Result)> ReadTextFromLocalFolderAsync(string fileName)
+    private static async Task<(string? Content, AppDataOperationResult Result)> ReadTextFromLocalFolderAsync(
+        string fileName, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -907,20 +912,21 @@ public static partial class AppDataManager
 
             IStorageItem? item = await folder
                 .TryGetItemAsync(fileName)
-                .AsTask()
+                .AsTask(cancellationToken)
                 .ConfigureAwait(false);
 
             if (item is not StorageFile file)
                 return (null, Ok(nameof(ReadTextFromLocalFolderAsync), fileName));
 
             string? content = await FileIO.ReadTextAsync(file)
-                .AsTask()
+                .AsTask(cancellationToken)
                 .ConfigureAwait(false);
 
             return (content, Ok(nameof(ReadTextFromLocalFolderAsync), fileName));
         }
         catch (Exception ex)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return (null, Fail(nameof(ReadTextFromLocalFolderAsync), ex, AppDataErrorKind.Storage, fileName));
         }
     }

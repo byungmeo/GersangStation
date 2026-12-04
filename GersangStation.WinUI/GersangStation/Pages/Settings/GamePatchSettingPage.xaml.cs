@@ -49,6 +49,7 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
     private PatchReadmeInfoItem? _selectedVersionItem;
     private CancellationTokenSource? _patchCts;
     private CancellationTokenSource? _patchInfoLoadCts;
+    private bool _resumePatchInfoLoad;
     private int? _currentClientVersion;
     private int? _latestServerVersion;
     private string _currentInstallPath = string.Empty;
@@ -65,7 +66,8 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
 
     public ObservableCollection<PatchReadmeInfoItem> Versions { get; } = [];
 
-    public bool IsNotBusy => !IsBusy;
+    public bool IsNotBusy => !IsLoadingPatchInfo && !IsDownloading;
+    public bool IsServerSelectionEnabled => !IsDownloading;
     public bool CanOpenPatchReadme => !IsLoadingPatchInfo && _allPatchReadmeItems.Count > 0;
     public string PatchReadmeTitle => $"{GameServerHelper.GetServerDisplayName(_selectedGameServer)} 패치 내역";
     public static string ServerSelectionGlyph(bool isSelected) => isSelected ? "\uE73A" : "\uE739";
@@ -83,12 +85,10 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
     public Visibility PatchStatusLinkVisibility => !IsLoadingPatchInfo && RequiresManualUpgradeLink()
         ? Visibility.Visible
         : Visibility.Collapsed;
-    public Visibility DownloadingVisibility => IsDownloading ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility NotBusyVisibility => IsBusy ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility LoadingOverlayVisibility => IsLoadingPatchInfo ? Visibility.Visible : Visibility.Collapsed;
+    public double PatchCardOpacity => IsLoadingPatchInfo ? 0.5 : 1.0;
+    public Visibility PatchInfoLoadingVisibility => IsLoadingPatchInfo ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PatchProgressVisibility => _hasPatchProgress ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PatchCancelVisibility => IsDownloading ? Visibility.Visible : Visibility.Collapsed;
-    public bool IsBusy => _isLoadingPatchInfo || _isDownloadingPatch;
 
     public string DisplayLatestVersion
     {
@@ -132,15 +132,14 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
         {
             if (SetProperty(ref _isLoadingPatchInfo, value))
             {
-                OnPropertyChanged(nameof(IsBusy));
                 OnPropertyChanged(nameof(IsNotBusy));
                 OnPropertyChanged(nameof(IsPatchStartEnabled));
                 OnPropertyChanged(nameof(IsRepatchEnabled));
                 OnPropertyChanged(nameof(PatchStatusHeader));
                 OnPropertyChanged(nameof(PatchStatusDescription));
-                OnPropertyChanged(nameof(LoadingOverlayVisibility));
+                OnPropertyChanged(nameof(PatchCardOpacity));
+                OnPropertyChanged(nameof(PatchInfoLoadingVisibility));
                 OnPropertyChanged(nameof(CanOpenPatchReadme));
-                OnPropertyChanged(nameof(NotBusyVisibility));
                 OnPropertyChanged(nameof(PatchStatusLinkVisibility));
             }
         }
@@ -152,12 +151,10 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
         {
             if (SetProperty(ref _isDownloadingPatch, value))
             {
-                OnPropertyChanged(nameof(IsBusy));
                 OnPropertyChanged(nameof(IsNotBusy));
+                OnPropertyChanged(nameof(IsServerSelectionEnabled));
                 OnPropertyChanged(nameof(IsPatchStartEnabled));
                 OnPropertyChanged(nameof(IsRepatchEnabled));
-                OnPropertyChanged(nameof(DownloadingVisibility));
-                OnPropertyChanged(nameof(NotBusyVisibility));
                 OnPropertyChanged(nameof(PatchCancelVisibility));
             }
         }
@@ -199,85 +196,90 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
         base.OnNavigatingFrom(e);
 
         // 셸이 비동기 확인을 담당하며, 이 이벤트에서는 즉시 취소만 결정합니다.
-        e.Cancel |= IsBusy || PatchReadmeDrawer.State != DrawerState.Closed;
-        if (!e.Cancel)
+        e.Cancel |= IsDownloading || PatchReadmeDrawer.State != DrawerState.Closed;
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        CancelPatchInfoLoad();
+    }
+
+    internal void OnShellDeactivated()
+    {
+        if (_patchInfoLoadCts is not null)
         {
+            _resumePatchInfoLoad = true;
             CancelPatchInfoLoad();
-            ResetPatchReadmeRendering();
-            Versions.Clear();
         }
+    }
+
+    internal void OnShellActivated()
+    {
+        if (!_resumePatchInfoLoad)
+            return;
+
+        _resumePatchInfoLoad = false;
+        LoadPatchInfoAsync().FireAndForgetHandled($"{nameof(GamePatchSettingPage)}.{nameof(OnShellActivated)}");
     }
 
     private async Task LoadPatchInfoAsync()
     {
-        CancellationTokenSource currentLoadCts = new();
+        GameServer server = _selectedGameServer;
+        using CancellationTokenSource currentLoadCts = new();
+        CancellationToken ct = currentLoadCts.Token;
         CancellationTokenSource? previousLoadCts = _patchInfoLoadCts;
         _patchInfoLoadCts = currentLoadCts;
         previousLoadCts?.Cancel();
-        previousLoadCts?.Dispose();
 
-        var startAt = DateTime.UtcNow;
         IsLoadingPatchInfo = true;
         try
         {
+            _currentInstallPath = string.Empty;
+            _currentClientVersion = null;
+            _latestServerVersion = null;
+            DisplayLatestVersion = string.Empty;
+            SelectedVersionItem = null;
+            Versions.Clear();
+            TempPath = string.Empty;
+            ResetPatchReadmeRendering();
             LoadLastPatchRecord();
+
             (ClientSettings clientSetting, AppDataManager.AppDataOperationResult loadResult) =
-                await AppDataManager.LoadServerClientSettingsAsync(_selectedGameServer);
+                await AppDataManager.LoadServerClientSettingsAsync(server, ct);
+            ct.ThrowIfCancellationRequested();
 
             if (!loadResult.Success)
             {
                 ReportPatchSettingsLoadFailure(loadResult);
-                _currentClientVersion = null;
-                _latestServerVersion = null;
-                _allPatchReadmeItems = [];
-                DisplayLatestVersion = string.Empty;
-                SelectedVersionItem = null;
-                Versions.Clear();
-                ResetPatchReadmeRendering();
-                NotifyPatchStateChanged();
-                OnPropertyChanged(nameof(CanOpenPatchReadme));
                 return;
             }
 
             _currentInstallPath = clientSetting.InstallPath;
             ApplyCurrentVersionState(clientSetting.InstallPath);
-            _latestServerVersion = null;
-            DisplayLatestVersion = string.Empty;
-
-            SelectedVersionItem = null;
-            Versions.Clear();
-            ResetPatchReadmeRendering();
             RebuildVersionChoices();
-            NotifyPatchStateChanged();
 
             List<PatchReadmeInfoItem> items;
             try
             {
-                items = await PatchReadmeHelper.GetPatchInfoList(_selectedGameServer, currentLoadCts.Token);
-            }
-            catch (OperationCanceledException) when (currentLoadCts.IsCancellationRequested)
-            {
-                throw;
+                items = await PatchReadmeHelper.GetPatchInfoList(server, ct);
             }
             catch (Exception ex)
             {
+                ct.ThrowIfCancellationRequested();
                 if (ex is OperationCanceledException)
                     ex = new IOException("패치 정보 확인이 예기치 않게 중단되었습니다.", ex);
-                App.ExceptionHandler.RecordRecoverable(ex, $"GamePatchSettingPage.LoadPatchInfo.{_selectedGameServer}");
-                _latestServerVersion = null;
+                App.ExceptionHandler.RecordRecoverable(ex, $"GamePatchSettingPage.LoadPatchInfo.{server}");
                 DisplayLatestVersion = "최신 버전 확인 불가";
-                NotifyPatchStateChanged();
                 return;
             }
 
-            currentLoadCts.Token.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
 
             PatchReadmeInfoItem? latestPatchInfo = items.FirstOrDefault();
             if (latestPatchInfo is null)
             {
-                _latestServerVersion = null;
                 DisplayLatestVersion = "최신 버전 확인 불가";
-                NotifyPatchStateChanged();
                 return;
             }
 
@@ -286,27 +288,17 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
 
             _allPatchReadmeItems = items;
             RebuildVersionChoices();
-            NotifyPatchStateChanged();
         }
-        catch (OperationCanceledException) when (currentLoadCts.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
         finally
         {
-            // TODO: [#104] 임시조치
-            TimeSpan elapsed = DateTime.UtcNow - startAt;
-            TimeSpan minDuration = TimeSpan.FromMilliseconds(500);
-
-            if (!currentLoadCts.IsCancellationRequested && elapsed < minDuration)
-                await Task.Delay(minDuration - elapsed);
-
             if (ReferenceEquals(_patchInfoLoadCts, currentLoadCts))
             {
                 _patchInfoLoadCts = null;
                 IsLoadingPatchInfo = false;
             }
-
-            currentLoadCts.Dispose();
         }
     }
 
@@ -385,9 +377,9 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
     /// </summary>
     private void CancelPatchInfoLoad()
     {
-        _patchInfoLoadCts?.Cancel();
-        _patchInfoLoadCts?.Dispose();
+        CancellationTokenSource? currentLoadCts = _patchInfoLoadCts;
         _patchInfoLoadCts = null;
+        currentLoadCts?.Cancel();
         IsLoadingPatchInfo = false;
     }
 
@@ -1081,7 +1073,7 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
     /// </summary>
     public async Task<bool> ConfirmLeaveAsync(LeaveReason reason = LeaveReason.Navigation)
     {
-        if (IsBusy)
+        if (IsDownloading)
         {
             ShowPatchResultTeachingTip(reason == LeaveReason.AppExit ? "종료 불가" : "이동 불가",
                 "작업이 끝난 뒤 다시 시도해 주세요.");
@@ -1103,15 +1095,19 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
 
     private void ComboBox_CurrentVersion_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (ComboBox_CurrentVersion.SelectedItem is not PatchReadmeInfoItem selectedPatchItem)
+        {
+            TempPath = string.Empty;
+            return;
+        }
+
         if (_latestServerVersion is not int latestClientVersion)
         {
             TempPath = "임시 파일 경로: 최신 버전을 확인할 수 없습니다.";
             return;
         }
 
-        var selectedPatchItem = ComboBox_CurrentVersion.SelectedItem as PatchReadmeInfoItem;
-        int selectedCurrentClientVersion = selectedPatchItem?.Version ?? 0;
-        TempPath = $"임시 파일 경로: {PatchManager.GetPatchTempRoot(_currentInstallPath, selectedCurrentClientVersion, latestClientVersion)}";
+        TempPath = $"임시 파일 경로: {PatchManager.GetPatchTempRoot(_currentInstallPath, selectedPatchItem.Version, latestClientVersion)}";
     }
 
     /// <summary>
@@ -1135,11 +1131,14 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
                 || _selectedGameServer == server)
                 return;
 
-            if (IsBusy || PatchReadmeDrawer.State != DrawerState.Closed)
+            if (IsDownloading || PatchReadmeDrawer.State != DrawerState.Closed)
             {
                 ApplySelectedServer(_selectedGameServer);
                 return;
             }
+            TeachingTip_PatchResult.IsOpen = false;
+            _hasPatchProgress = false;
+            OnPropertyChanged(nameof(PatchProgressVisibility));
             ApplySelectedServer(server);
             await LoadPatchInfoAsync();
         }, $"{nameof(GamePatchSettingPage)}.{nameof(Segmented_Server_SelectionChanged)}")

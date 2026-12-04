@@ -51,8 +51,8 @@ public static partial class PatchReadmeHelper
     public static async Task<List<PatchReadmeInfoItem>> GetPatchInfoList(GameServer server, CancellationToken ct = default)
     {
         string readmeUrl = GameServerHelper.GetReadMeUrl(server);
-        string readmeText = await DownloadReadMeAsync(server, readmeUrl, ct);
-        return Parse(server, readmeUrl, readmeText);
+        string readmeText = await DownloadReadMeAsync(server, readmeUrl, ct).ConfigureAwait(false);
+        return Parse(server, readmeUrl, readmeText, ct);
     }
 
     /// <summary>
@@ -63,13 +63,15 @@ public static partial class PatchReadmeHelper
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
 
         string readmeUrl = GameServerHelper.GetReadMeUrl(server);
-        string readmeText = await DownloadReadMeAsync(server, readmeUrl, ct);
-        List<PatchReadmeInfoItem> items = Parse(server, readmeUrl, readmeText, count);
+        string readmeText = await DownloadReadMeAsync(server, readmeUrl, ct).ConfigureAwait(false);
+        List<PatchReadmeInfoItem> items = Parse(server, readmeUrl, readmeText, ct, count);
         return items.Select(i => i.Version).ToList();
     }
 
-    private static List<PatchReadmeInfoItem> Parse(GameServer server, string readmeUrl, string readmeText, int count = int.MaxValue)
+    private static List<PatchReadmeInfoItem> Parse(
+        GameServer server, string readmeUrl, string readmeText, CancellationToken ct, int count = int.MaxValue)
     {
+        ct.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(readmeText))
         {
             throw new PatchReadmeException(
@@ -97,18 +99,9 @@ public static partial class PatchReadmeHelper
                 ex);
         }
 
-        if (matches.Count == 0)
+        foreach (Match match in matches)
         {
-            throw new PatchReadmeException(
-                $"Patch readme did not contain any recognizable patch blocks. url='{readmeUrl}'",
-                server,
-                readmeUrl,
-                PatchReadmeFailureStage.ParseReadme,
-                new InvalidDataException("No recognizable patch blocks were found in the patch readme."));
-        }
-
-        foreach (Match match in matches.Cast<Match>())
-        {
+            ct.ThrowIfCancellationRequested();
             string dateText = match.Groups["date"].Value;
             string versionText = match.Groups["version"].Value;
             string bodyText = match.Groups["body"].Value;
@@ -143,6 +136,17 @@ public static partial class PatchReadmeHelper
             }
         }
 
+        ct.ThrowIfCancellationRequested();
+        if (result.Count == 0)
+        {
+            throw new PatchReadmeException(
+                $"Patch readme did not contain any recognizable patch blocks. url='{readmeUrl}'",
+                server,
+                readmeUrl,
+                PatchReadmeFailureStage.ParseReadme,
+                new InvalidDataException("No recognizable patch blocks were found in the patch readme."));
+        }
+
         return result;
     }
 
@@ -151,7 +155,7 @@ public static partial class PatchReadmeHelper
         byte[] bytes;
         try
         {
-            bytes = await HttpClientProvider.Http.GetByteArrayAsync(readmeUrl, ct);
+            bytes = await HttpClientProvider.Http.GetByteArrayAsync(readmeUrl, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -163,6 +167,7 @@ public static partial class PatchReadmeHelper
                 ex);
         }
 
+        ct.ThrowIfCancellationRequested();
         try
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

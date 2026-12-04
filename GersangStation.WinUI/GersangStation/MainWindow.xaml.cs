@@ -123,6 +123,7 @@ public sealed partial class MainWindow : Window
         Root.ActualThemeChanged -= OnRootActualThemeChanged;
         _contentTransition.Cancel();
         (SettingFrame.Content as SettingPage)?.PrepareForContentNavigation();
+        (SettingFrame.Content as SettingPage)?.OnShellDeactivated();
         Activated -= OnActivated;
         Root.Loaded -= OnRootLoaded;
         AppWindow.Closing -= OnAppWindowClosing;
@@ -581,7 +582,7 @@ public sealed partial class MainWindow : Window
     private Task ActivateSectionAsync(MainShellSection section)
     {
         if (section == MainShellSection.Setting && SettingFrame.Content is SettingPage settingPage)
-            settingPage.RefreshInstallStatus();
+            settingPage.OnShellActivated();
         return section switch
         {
             MainShellSection.Station when StationFrame.Content is StationPage stationPage
@@ -604,6 +605,9 @@ public sealed partial class MainWindow : Window
                 break;
             case MainShellSection.Browser when BrowserFrame.Content is WebViewPage webViewPage:
                 webViewPage.OnShellDeactivated();
+                break;
+            case MainShellSection.Setting when SettingFrame.Content is SettingPage settingPage:
+                settingPage.OnShellDeactivated();
                 break;
         }
     }

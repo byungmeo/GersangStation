@@ -38,7 +38,7 @@
                     x:Name="Segmented_Server"
                     Grid.Row="1"
                     AutomationProperties.Name="패치할 게임 서버"
-                    IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
+                    IsEnabled="{x:Bind IsServerSelectionEnabled, Mode=OneWay}"
                     SelectionChanged="Segmented_Server_SelectionChanged"
                     SelectionMode="Single"
                     Style="{StaticResource DefaultSegmentedStyle}">
@@ -85,7 +85,8 @@
                             x:Name="SettingsExpander_Patch"
                             HorizontalContentAlignment="Stretch"
                             Header="{x:Bind PatchStatusHeader, Mode=OneWay}"
-                            IsExpanded="True">
+                            IsExpanded="True"
+                            Opacity="{x:Bind PatchCardOpacity, Mode=OneWay}">
                             <toolkit:SettingsExpander.Description>
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="{x:Bind PatchStatusDescription, Mode=OneWay}" TextWrapping="WrapWholeWords" />
@@ -197,7 +198,8 @@
                         <toolkit:SettingsCard
                             Grid.Row="1"
                             Description="{x:Bind LastPatchDescription, Mode=OneWay}"
-                            Header="패치를 했는데 안되시나요?">
+                            Header="패치를 했는데 안되시나요?"
+                            Opacity="{x:Bind PatchCardOpacity, Mode=OneWay}">
                             <Button
                                 AutomationProperties.AutomationId="Button_Repatch"
                                 AutomationProperties.Name="마지막 패치 다시 적용"
@@ -206,6 +208,26 @@
                                 IsEnabled="{x:Bind IsRepatchEnabled, Mode=OneWay}"
                                 ToolTipService.ToolTip="마지막 패치의 시작 버전부터 현재 최신 버전까지 다시 적용합니다." />
                         </toolkit:SettingsCard>
+
+                        <ProgressRing
+                            Width="32"
+                            Height="32"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="패치 버전 정보 확인 중"
+                            IsActive="{x:Bind IsLoadingPatchInfo, Mode=OneWay}"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind PatchInfoLoadingVisibility, Mode=OneWay}" />
+                        <ProgressRing
+                            Grid.Row="1"
+                            Width="32"
+                            Height="32"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="다시 패치 정보 확인 중"
+                            IsActive="{x:Bind IsLoadingPatchInfo, Mode=OneWay}"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind PatchInfoLoadingVisibility, Mode=OneWay}" />
 
                         <!--#region Progress Row-->
                         <!--  진행 막대/상태 문구의 열 너비를 공유하고 취소 버튼은 첫 행에만 배치하므로 2×2 Grid를 유지합니다.  -->
@@ -257,29 +279,6 @@
                 </ScrollViewer>
             </Grid>
         </Grid>
-
-        <!--#region 로딩 오버레이-->
-        <Grid
-            x:Name="LoadingOverlay"
-            Background="{ThemeResource SmokeFillColorDefaultBrush}"
-            Visibility="{x:Bind LoadingOverlayVisibility, Mode=OneWay}">
-            <StackPanel
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Spacing="12">
-                <ProgressRing
-                    Width="86"
-                    Height="86"
-                    IsActive="{x:Bind IsLoadingPatchInfo, Mode=OneWay}" />
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    FontSize="28"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                    Text="패치 버전 정보를 불러오는 중..." />
-            </StackPanel>
-        </Grid>
-        <!--#endregion 로딩 오버레이-->
 
         <drawer:Drawer
             x:Name="PatchReadmeDrawer"

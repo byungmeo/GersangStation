@@ -172,6 +172,19 @@ public sealed partial class SettingPage : Page, IConfirmLeave
             installPage.RefreshMultiClientStatus();
     }
 
+    internal void OnShellActivated()
+    {
+        RefreshInstallStatus();
+        if (ContentFrame.Content is GamePatchSettingPage patchPage)
+            patchPage.OnShellActivated();
+    }
+
+    internal void OnShellDeactivated()
+    {
+        if (ContentFrame.Content is GamePatchSettingPage patchPage)
+            patchPage.OnShellDeactivated();
+    }
+
     /// <summary>
     /// NavigationViewItem의 Tag 값을 실제 설정 페이지 타입으로 변환합니다.
     /// </summary>
