@@ -460,11 +460,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             return TryLoginResult.Busy;
         if (string.IsNullOrWhiteSpace(id))
             return TryLoginResult.InvalidId;
-        if (LoggedIn && LoginIdComparer.EqualsForComparison(LoggedInMemberId, id))
-        {
-            _removedAccountKeys.Remove(LoginIdComparer.NormalizeForComparison(id));
-            return TryLoginResult.Success;
-        }
 
         _postLoginDestination = CaptureBrowserDestination();
         TryingLogin = true;

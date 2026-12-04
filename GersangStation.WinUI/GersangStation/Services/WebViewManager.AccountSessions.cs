@@ -2,6 +2,7 @@ using Core;
 using Microsoft.Web.WebView2.Core;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -12,6 +13,7 @@ namespace GersangStation.Services;
 public sealed partial class WebViewManager
 {
     private static readonly Uri GersangMainUri = new(Url_Gersang_Main);
+    private static readonly Uri GersangMainIndexUri = new(GersangMainUri, "/main/index.gs");
     private readonly Dictionary<string, CoreWebView2Cookie[]> _accountCookies = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _removedAccountKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _gersangOrigins = new(StringComparer.OrdinalIgnoreCase)
@@ -89,8 +91,7 @@ public sealed partial class WebViewManager
 
             if (string.Equals(_cookieAccount, account, StringComparison.OrdinalIgnoreCase) || _cookieAccount is null)
             {
-                await NavigateToAccountMainAsync(token);
-                SiteSession current = await ObserveSiteSessionAsync(token);
+                SiteSession current = await VerifyAccountSessionAsync(token);
                 ApplySiteSession(current);
                 if (current.Matches(account) || current.Status == SiteSessionStatus.Unknown)
                     return current;
@@ -99,10 +100,7 @@ public sealed partial class WebViewManager
             }
 
             await SwitchSiteCookiesAsync(core, account, token);
-            await NavigateToAccountMainAsync(token);
-            SiteSession restored = await ObserveSiteSessionAsync(token);
-            if (restored.Status == SiteSessionStatus.SignedOut)
-                _accountCookies.Remove(account);
+            SiteSession restored = await VerifyAccountSessionAsync(token);
             ApplySiteSession(restored);
             return restored;
         }
@@ -114,8 +112,30 @@ public sealed partial class WebViewManager
         }
     }
 
-    private Task NavigateToAccountMainAsync(CancellationToken token) =>
-        _session.NavigateForAccountAsync(GersangMainUri, IsGersangDomain, token);
+    private async Task<SiteSession> VerifyAccountSessionAsync(CancellationToken token)
+    {
+        SiteSession site = await ReadAccountPageAsync(GersangMainUri, token);
+        if (site.Status != SiteSessionStatus.Unknown)
+            return site;
+
+        // A canceled or unreadable document can still have a valid session. Check the
+        // canonical main page once with the same cookies before changing login state.
+        return await ReadAccountPageAsync(GersangMainIndexUri, token);
+    }
+
+    private async Task<SiteSession> ReadAccountPageAsync(Uri page, CancellationToken token)
+    {
+        try
+        {
+            await _session.NavigateForAccountAsync(page, IsGersangDomain, token);
+            return await ObserveSiteSessionAsync(token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            Debug.WriteLine($"[WebViewManager] Account verification interrupted at {page.AbsolutePath}; navigation={_session.NavigationId}, DOM ready={_session.IsDocumentReady}.");
+            return new(SiteSessionStatus.Unknown);
+        }
+    }
 
     private async Task SwitchSiteCookiesAsync(CoreWebView2 core, string targetAccount, CancellationToken token)
     {
@@ -164,6 +184,10 @@ public sealed partial class WebViewManager
                 foreach (CoreWebView2Cookie cookie in saved)
                     if (cookie.IsSession || cookie.Expires > now)
                         manager.AddOrUpdateCookie(manager.CopyCookie(cookie));
+
+                // Keep the owner distinct from the last confirmed login. A failed
+                // verification must still allow switching to another saved account.
+                _cookieAccount = targetAccount;
             }
         }
         catch
