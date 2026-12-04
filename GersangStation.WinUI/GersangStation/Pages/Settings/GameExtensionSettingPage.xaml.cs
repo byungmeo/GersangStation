@@ -24,10 +24,13 @@ public sealed partial class GameExtensionSettingPage : Page
     {
         InitializeComponent();
         _isInitializing = true;
-        ToggleSwitch_MouseConfinement.IsOn = App.IsRunningAsAdministrator && AppDataManager.IsMouseConfinementEnabled;
-        ToggleSwitch_MouseConfinement.IsEnabled = App.IsRunningAsAdministrator;
-        ToggleSwitch_WindowSwitching.IsOn = App.IsRunningAsAdministrator && AppDataManager.IsWindowSwitchingEnabled;
-        ToggleSwitch_WindowSwitching.IsEnabled = App.IsRunningAsAdministrator;
+        bool isAdmin = App.IsRunningAsAdministrator;
+        ToggleSwitch_MouseConfinement.IsOn = isAdmin && AppDataManager.IsMouseConfinementEnabled;
+        ToggleSwitch_MouseConfinement.IsEnabled = isAdmin;
+        ToggleSwitch_WindowSwitching.IsOn = isAdmin && AppDataManager.IsWindowSwitchingEnabled;
+        ToggleSwitch_WindowSwitching.IsEnabled = isAdmin;
+        Panel_ClipMouseAdminWarning.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
+        Panel_WindowSwitchAdminWarning.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
         try
         {
             _windowSwitchSettings = AppDataManager.WindowSwitchPreferences;
@@ -39,8 +42,9 @@ public sealed partial class GameExtensionSettingPage : Page
             App.ExceptionHandler.RecordRecoverable(ex, "GameExtensionSettingPage.LoadWindowSwitchPreferences");
         }
         Unloaded += (_, _) => _captureCancellation?.Cancel();
-        UpdateClipMouseUiState();
-        UpdateWindowSwitchUiState();
+        SettingsExpander_MouseConfinement.IsExpanded = ToggleSwitch_MouseConfinement.IsOn;
+        SettingsExpander_WindowSwitching.IsExpanded = ToggleSwitch_WindowSwitching.IsOn;
+        RefreshWindowSwitchOptions();
         InitializeGameWindowPlacement();
         _isInitializing = false;
     }
@@ -53,8 +57,10 @@ public sealed partial class GameExtensionSettingPage : Page
         if (_isInitializing)
             return;
 
-        AppDataManager.IsMouseConfinementEnabled = ToggleSwitch_MouseConfinement.IsOn;
-        UpdateClipMouseUiState();
+        bool isOn = ToggleSwitch_MouseConfinement.IsOn;
+        AppDataManager.IsMouseConfinementEnabled = isOn;
+        if (isOn)
+            SettingsExpander_MouseConfinement.IsExpanded = true;
     }
 
     /// <summary>
@@ -65,32 +71,10 @@ public sealed partial class GameExtensionSettingPage : Page
         if (_isInitializing)
             return;
 
-        AppDataManager.IsWindowSwitchingEnabled = ToggleSwitch_WindowSwitching.IsOn;
-        UpdateWindowSwitchUiState();
-    }
-
-    /// <summary>
-    /// 관리자 권한 경고를 갱신하고 토글 상태에 맞춰 종속 항목을 펼치거나 접습니다.
-    /// </summary>
-    private void UpdateClipMouseUiState()
-    {
-        bool isAdmin = App.IsRunningAsAdministrator;
-        bool isClipMouseOn = ToggleSwitch_MouseConfinement.IsOn;
-
-        Panel_ClipMouseAdminWarning.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
-        SettingsExpander_MouseConfinement.IsExpanded = isClipMouseOn;
-    }
-
-    /// <summary>
-    /// 관리자 권한 경고를 갱신하고 토글 상태에 맞춰 창 전환 종속 항목을 펼치거나 접습니다.
-    /// </summary>
-    private void UpdateWindowSwitchUiState()
-    {
-        bool isAdmin = App.IsRunningAsAdministrator;
-        bool isWindowSwitchOn = ToggleSwitch_WindowSwitching.IsOn;
-
-        Panel_WindowSwitchAdminWarning.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
-        SettingsExpander_WindowSwitching.IsExpanded = isWindowSwitchOn;
+        bool isOn = ToggleSwitch_WindowSwitching.IsOn;
+        AppDataManager.IsWindowSwitchingEnabled = isOn;
+        if (isOn)
+            SettingsExpander_WindowSwitching.IsExpanded = true;
         RefreshWindowSwitchOptions();
     }
 
