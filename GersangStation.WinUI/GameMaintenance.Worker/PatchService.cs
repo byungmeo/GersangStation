@@ -28,10 +28,11 @@ internal sealed class PatchService
             $"currentVersion: {currentClientVersion}\n\t" +
             $"clientPath: {originClientPath}");
 
-        // Use the same validity check as the installation page, before patch writes
-        // can alter the shared source directories. Missing/invalid clones are not created.
-        CreateSymbolMultiClientArgs multiClientPatchArgs = BuildExistingMultiClientPatchArgs(
-            targetServer, originClientPath, clientSettings);
+        // Capture eligible destinations before patching. Copy-paste clients receive the main client's archives.
+        List<string> patchRoots = BuildPatchRoots(targetServer, originClientPath, clientSettings);
+        CreateSymbolMultiClientArgs? multiClientPatchArgs = clientSettings.MultiClientMode == MultiClientMode.CopyPaste
+            ? null
+            : BuildExistingMultiClientPatchArgs(targetServer, originClientPath, clientSettings);
 
         int latestClientVersion;
         try
@@ -47,9 +48,10 @@ internal sealed class PatchService
                 ex);
         }
 
-        multiClientPatchArgs.LayoutPolicy = latestClientVersion >= GameClientHelper.MultiClientLayoutBoundaryVersion
-            ? GameClientHelper.MultiClientLayoutPolicy.V34100OrLater
-            : GameClientHelper.MultiClientLayoutPolicy.Legacy;
+        if (multiClientPatchArgs is not null)
+            multiClientPatchArgs.LayoutPolicy = latestClientVersion >= GameClientHelper.MultiClientLayoutBoundaryVersion
+                ? GameClientHelper.MultiClientLayoutPolicy.V34100OrLater
+                : GameClientHelper.MultiClientLayoutPolicy.Legacy;
 
         string tempRoot = GetPatchTempRoot(originClientPath, currentClientVersion, latestClientVersion);
 
@@ -90,7 +92,7 @@ internal sealed class PatchService
                 targetServer,
                 currentClientVersion,
                 latestClientVersion,
-                originClientPath,
+                patchRoots,
                 tempRoot,
                 ct);
         }
@@ -111,14 +113,13 @@ internal sealed class PatchService
                 $"\t[{item.FileName}]\n\t" +
                 $"{item.DownloadUrl}\n\t" +
                 $"{item.DownloadDestPath}\n\t" +
-                $"{item.ExtractDestPath}\n");
+                $"{string.Join(", ", item.ExtractDestPaths)}\n");
         }
 
         PatchProgressState state = new()
         {
-            // TotalCount = 다운로드해야할파일 갯수 + 압축해제해야할파일 갯수로 정의
-            // 다운로드 하는 파일이 모두 압축파일이라고 가정하기 때문에 * 2
-            TotalCount = items.Count * 2
+            DownloadTotalCount = items.Count,
+            ExtractionTotalCount = items.Count * patchRoots.Count
         };
 
         void ReportProgressSnapshot()
@@ -326,42 +327,21 @@ internal sealed class PatchService
 
                 onAfterDownload?.Invoke(item);
 
-                try
+                foreach (string destination in item.ExtractDestPaths)
                 {
                     await worker.EnqueueAsync(
                         new ExtractJob(
                             item.DownloadDestPath,
-                            item.ExtractDestPath,
+                            destination,
                             extractionProgress,
                             OnBeforeExtract: () => onBeforeExtract?.Invoke(item),
                             OnAfterExtract: () => onAfterExtract?.Invoke(item))).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    throw new PatchOperationException(
-                        $"Failed to queue extraction for patch item '{item.FileName}'.",
-                        targetServer,
-                        PatchFailureStage.ExtractPatchItem,
-                        ex,
-                        targetPath: item.ExtractDestPath,
-                        fileName: item.FileName);
                 }
             }
 
             worker.Complete();
             completedQueue = true;
-            try
-            {
-                await worker.Completion.ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                throw new PatchOperationException(
-                    "Failed while extracting downloaded patch items.",
-                    targetServer,
-                    PatchFailureStage.ExtractPatchItem,
-                    ex);
-            }
+            await worker.Completion.ConfigureAwait(false);
         }
         catch
         {
@@ -373,7 +353,8 @@ internal sealed class PatchService
             catch (Exception ex)
             {
                 throw new PatchOperationException("Failed while extracting downloaded patch items.",
-                    targetServer, PatchFailureStage.ExtractPatchItem, ex);
+                    targetServer, PatchFailureStage.ExtractPatchItem, ex,
+                    targetPath: (ex as ExtractorWorkerException)?.DestinationPath);
             }
             throw;
         }
@@ -389,7 +370,7 @@ internal sealed class PatchService
     GameServer targetServer,
     int currentClientVersion,
     int latestClientVersion,
-    string originClientPath,
+    IReadOnlyList<string> patchRoots,
     string tempRoot,
     CancellationToken ct)
     {
@@ -417,30 +398,50 @@ internal sealed class PatchService
                     : $"{relativeDirForUrl}/{row.ZipFileName}";
 
                 string downloadUrl = GameServerHelper.GetPatchFileUrl(targetServer, relativeArchiveUrlPath);
+                if (!added.Add(downloadUrl))
+                    continue;
 
                 string downloadDestPath = string.IsNullOrEmpty(relativeDirForPath)
                     ? Path.Combine(tempRoot, row.ZipFileName)
                     : Path.Combine(tempRoot, relativeDirForPath, row.ZipFileName);
 
-                string extractDestPath = string.IsNullOrEmpty(relativeDirForPath)
-                    ? originClientPath
-                    : Path.Combine(originClientPath, relativeDirForPath);
-
                 EnsureContainedPath(tempRoot, downloadDestPath);
-                EnsureContainedPath(originClientPath, extractDestPath);
-                PatchItem item = new(
+                List<string> destinations = new(patchRoots.Count);
+                foreach (string root in patchRoots)
+                {
+                    string destination = Path.Combine(root, relativeDirForPath);
+                    EnsureContainedPath(root, destination);
+                    destinations.Add(destination);
+                }
+
+                items.Add(new PatchItem(
                     row.FileNameAfterUnZip,
                     new Uri(downloadUrl),
                     downloadDestPath,
-                    extractDestPath);
-
-                bool shouldAdd = added.Add(downloadUrl);
-                if (shouldAdd)
-                    items.Add(item);
+                    destinations));
             }
         }
 
         return items;
+    }
+
+    internal static List<string> BuildPatchRoots(GameServer server, string mainPath, ClientSettings settings)
+    {
+        List<string> roots = [Path.TrimEndingDirectorySeparator(Path.GetFullPath(mainPath.Trim()))];
+        if (settings.MultiClientMode != MultiClientMode.CopyPaste)
+            return roots;
+
+        foreach (string candidate in new[] { settings.ManualClient2Path, settings.ManualClient3Path })
+        {
+            if (!GameClientHelper.TryValidateCloneInstallPath(server, candidate).Success)
+                continue;
+
+            string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate.Trim()));
+            if (!roots.Contains(path, StringComparer.OrdinalIgnoreCase))
+                roots.Add(path);
+        }
+
+        return roots;
     }
 
     internal static CreateSymbolMultiClientArgs BuildExistingMultiClientPatchArgs(
@@ -456,9 +457,9 @@ internal sealed class PatchService
         };
     }
 
-    private static void ApplyMultiClientPatchIfNeeded(CreateSymbolMultiClientArgs args, CancellationToken ct)
+    private static void ApplyMultiClientPatchIfNeeded(CreateSymbolMultiClientArgs? args, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(args.DestPath2) && string.IsNullOrWhiteSpace(args.DestPath3))
+        if (args is null || (string.IsNullOrWhiteSpace(args.DestPath2) && string.IsNullOrWhiteSpace(args.DestPath3)))
             return;
 
         CreateSymbolMultiClientResult result = new MultiClientService(ct).TryCreateSymbolMultiClient(args);

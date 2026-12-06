@@ -12,22 +12,27 @@ public sealed record PatchItem(
     string FileName,
     Uri DownloadUrl,
     string DownloadDestPath,
-    string ExtractDestPath);
+    IReadOnlyList<string> ExtractDestPaths);
 
 public sealed record PatchProgress(
-    int TotalCount,
+    int DownloadTotalCount,
+    int ExtractionTotalCount,
     int DownloadedCount,
     int ExtractedCount,
     string? DownloadingFileName,
     double? DownloadingPercent,
     string? ExtractingFileName,
-    double? ExtractingPercent);
+    double? ExtractingPercent)
+{
+    public int TotalCount => DownloadTotalCount + ExtractionTotalCount;
+}
 
 public sealed class PatchProgressState
 {
     private readonly object _sync = new();
 
-    public int TotalCount { get; init; }
+    public int DownloadTotalCount { get; init; }
+    public int ExtractionTotalCount { get; init; }
 
     public int DownloadedCount { get; set; }
     public int ExtractedCount { get; set; }
@@ -61,7 +66,8 @@ public sealed class PatchProgressState
         lock (_sync)
         {
             return new PatchProgress(
-                TotalCount,
+                DownloadTotalCount,
+                ExtractionTotalCount,
                 DownloadedCount,
                 ExtractedCount,
                 DownloadingFileName,

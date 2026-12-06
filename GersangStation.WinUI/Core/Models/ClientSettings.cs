@@ -10,16 +10,44 @@ public sealed class AllServerClientSettings
     public Dictionary<GameServer, ClientSettings> Servers { get; set; } = [];
 }
 
+public enum MultiClientMode
+{
+    Link,
+    CopyPaste
+}
+
 public sealed class ClientSettings : INotifyPropertyChanged
 {
     public const string StationManagedMultiClientSuffix = "_CreatedByStation";
 
     [JsonIgnore] private string _installPath = string.Empty;
+    private MultiClientMode _multiClientMode;
+    private string _manualClient2Path = string.Empty;
+    private string _manualClient3Path = string.Empty;
+
     [JsonPropertyName("InstallPath")]
     public string InstallPath
     {
         get => _installPath;
         set => SetProperty(ref _installPath, value);
+    }
+
+    public MultiClientMode MultiClientMode
+    {
+        get => _multiClientMode;
+        set => SetProperty(ref _multiClientMode, value);
+    }
+
+    public string ManualClient2Path
+    {
+        get => _manualClient2Path;
+        set => SetProperty(ref _manualClient2Path, value ?? string.Empty);
+    }
+
+    public string ManualClient3Path
+    {
+        get => _manualClient3Path;
+        set => SetProperty(ref _manualClient3Path, value ?? string.Empty);
     }
 
     [JsonIgnore] public string TempPathRoot => $"{InstallPath}\\PatchTemp";

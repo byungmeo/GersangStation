@@ -85,10 +85,10 @@
                             TextWrapping="Wrap"
                             Visibility="{x:Bind SaveStatusVisibility, Mode=OneWay}" />
                         <InfoBar
-                            Title="설치 경로를 저장하지 못했습니다."
+                            Title="클라이언트 설정을 저장하지 못했습니다."
                             IsClosable="False"
                             IsOpen="{x:Bind HasAutoSaveFailure, Mode=OneWay}"
-                            Message="입력한 경로는 유지됩니다. 파일 사용 여부와 저장 권한을 확인한 후 다시 저장해 주세요. 저장 전에는 페이지를 이동할 수 없습니다."
+                            Message="입력한 설정은 유지됩니다. 파일 사용 여부와 저장 권한을 확인한 후 다시 저장해 주세요. 저장 전에는 페이지를 이동할 수 없습니다."
                             Severity="Error">
                             <InfoBar.ActionButton>
                                 <Button
@@ -165,6 +165,7 @@
                                 <controls:ValidatedTextBox
                                     x:Name="TextBox_Path2"
                                     AutomationProperties.Name="2클라 경로"
+                                    Text="{x:Bind ClientSettings.ManualClient2Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     Visibility="Collapsed">
                                     <controls:ValidatedTextBox.InputRowRightContent>
                                         <Button
@@ -217,6 +218,7 @@
                                 <controls:ValidatedTextBox
                                     x:Name="TextBox_Path3"
                                     AutomationProperties.Name="3클라 경로"
+                                    Text="{x:Bind ClientSettings.ManualClient3Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     Visibility="Collapsed">
                                     <controls:ValidatedTextBox.InputRowRightContent>
                                         <Button

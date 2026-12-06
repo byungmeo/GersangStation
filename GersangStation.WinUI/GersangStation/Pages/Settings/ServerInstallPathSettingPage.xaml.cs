@@ -32,7 +32,7 @@ namespace GersangStation.Main.Setting
         private bool _isLoadingSettings;
         private bool _hasSettingsLoadFailure;
         private bool _isCreatingMultiClient;
-        private string _savedInstallPath = string.Empty;
+        private (string InstallPath, MultiClientMode Mode, string Client2Path, string Client3Path) _savedSettings;
         private bool _isInitializing = true;
         private Task _saveTask = Task.CompletedTask;
         private bool _isSaving;
@@ -43,7 +43,10 @@ namespace GersangStation.Main.Setting
         internal bool SettingsLoaded => _settingsLoaded;
         public bool IsEditorEnabled => !_isCreatingMultiClient && _settingsLoaded && _installPage?.IsBusy != true;
         public bool IsEditorDisabled => !IsEditorEnabled;
-        private bool HasPendingSave => _settingsLoaded && ClientSettings.InstallPath != _savedInstallPath;
+        private (string InstallPath, MultiClientMode Mode, string Client2Path, string Client3Path) CurrentSettings
+            => (ClientSettings.InstallPath, ClientSettings.MultiClientMode,
+                ClientSettings.ManualClient2Path, ClientSettings.ManualClient3Path);
+        private bool HasPendingSave => _settingsLoaded && CurrentSettings != _savedSettings;
         internal bool HasBlockingOperation => _isCreatingMultiClient || _isSaving || HasPendingSave;
         public string SaveStatusText => _saveStatusText;
         public Visibility SaveStatusVisibility => string.IsNullOrEmpty(SaveStatusText) ? Visibility.Collapsed : Visibility.Visible;
@@ -160,9 +163,10 @@ namespace GersangStation.Main.Setting
                 }
 
                 ClientSettings = settings;
-                _savedInstallPath = settings.InstallPath;
+                _savedSettings = CurrentSettings;
                 TextBox_Path1.PlaceholderText = $"예시) {GameServerHelper.GetInstallPathPlaceholder(currentGameServer)}";
                 TextBox_Path1.Text = settings.InstallPath;
+                SynchronizeMultiClientMode();
                 ValidateInstallPath();
                 _settingsLoaded = true;
                 _hasSettingsLoadFailure = false;
@@ -240,9 +244,8 @@ namespace GersangStation.Main.Setting
 
         private void ClientSettings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != nameof(ClientSettings.InstallPath))
-                return;
-            RefreshMultiClientStatus();
+            if (e.PropertyName == nameof(ClientSettings.InstallPath))
+                RefreshMultiClientStatus();
             if (!_isInitializing && _settingsLoaded)
                 QueueAutoSave();
         }
@@ -266,11 +269,11 @@ namespace GersangStation.Main.Setting
             }
             _isSaving = true;
             OnPropertyChanged(nameof(CanRetryAutoSave));
-            _saveTask = SafeExecution.RunHandledAsync(SavePendingPathAsync,
+            _saveTask = SafeExecution.RunHandledAsync(SavePendingSettingsAsync,
                 $"{nameof(ServerInstallPathSettingPage)}.AutoSave");
         }
 
-        private async Task SavePendingPathAsync()
+        private async Task SavePendingSettingsAsync()
         {
             // Publish _saveTask before yielding to any new TextChanged event.
             await Task.Yield();
@@ -279,21 +282,27 @@ namespace GersangStation.Main.Setting
                 SetSaveStatus("자동 저장 중...");
                 while (HasPendingSave)
                 {
-                    string path = ClientSettings.InstallPath;
-                    var result = await AppDataManager.SaveServerInstallPathAsync(currentGameServer, path);
+                    var pending = CurrentSettings;
+                    var result = await AppDataManager.SaveServerClientSettingsAsync(currentGameServer, new ClientSettings
+                    {
+                        InstallPath = pending.InstallPath,
+                        MultiClientMode = pending.Mode,
+                        ManualClient2Path = pending.Client2Path,
+                        ManualClient3Path = pending.Client3Path
+                    });
                     if (!result.Success)
                     {
                         App.ExceptionHandler.RecordRecoverable(new IOException(
-                            $"설치 경로 자동 저장 실패: {result.Operation}, {result.Target}, {result.ErrorKind}", result.Exception),
+                            $"클라이언트 설정 자동 저장 실패: {result.Operation}, {result.Target}, {result.ErrorKind}", result.Exception),
                             $"ServerInstallPathSettingPage.AutoSave.{currentGameServer}");
                         // An edit received while awaiting this write must not be lost.
-                        if (path != ClientSettings.InstallPath)
+                        if (pending != CurrentSettings)
                             continue;
                         SetSaveStatus(string.Empty);
                         SetAutoSaveFailure(true);
                         return;
                     }
-                    _savedInstallPath = path;
+                    _savedSettings = pending;
                     SetAutoSaveFailure(false);
                 }
                 SetAutoSaveFailure(false);
@@ -391,11 +400,12 @@ namespace GersangStation.Main.Setting
         }
 
         private void Segmented_MultiClientMode_Loaded(object sender, RoutedEventArgs e)
-        {
-            var segmented = (Segmented)sender;
-            if (segmented.SelectedIndex < 0)
-                segmented.SelectedIndex = 0;
-        }
+            => SynchronizeMultiClientMode();
+
+        private void SynchronizeMultiClientMode()
+            => Segmented_MultiClientMode.SelectedItem = ClientSettings.MultiClientMode == MultiClientMode.CopyPaste
+                ? SegmentedItem_ManualMultiClient
+                : SegmentedItem_ManagedMultiClient;
 
         private void Segmented_MultiClientMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -410,6 +420,9 @@ namespace GersangStation.Main.Setting
             Client3ManagedPath.Visibility = managedVisibility;
             TextBox_Path2.Visibility = manualVisibility;
             TextBox_Path3.Visibility = manualVisibility;
+
+            if (_settingsLoaded && !_isInitializing)
+                ClientSettings.MultiClientMode = isManual ? MultiClientMode.CopyPaste : MultiClientMode.Link;
         }
 
         private void Button_CreateMultiClient_Click(object sender, RoutedEventArgs e)

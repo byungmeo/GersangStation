@@ -730,7 +730,6 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
             Progress<PatchProgress> patchProgress = new(p =>
             {
                 int completedCount = p.DownloadedCount + p.ExtractedCount;
-                int phaseTotalCount = p.TotalCount / 2;
 
                 double downloadingPercent = p.DownloadingPercent ?? 0;
                 double extractingPercent = p.ExtractingPercent ?? 0;
@@ -747,8 +746,8 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
                 ProgressValue = completedCount;
 
                 ProgressText =
-                    $"다운로드: {p.DownloadedCount} / {phaseTotalCount}  {downloadingFileName}  {downloadingPercent:F1}%\n" +
-                    $"압축 해제: {p.ExtractedCount} / {phaseTotalCount}  {extractingFileName}  {extractingPercent:F1}%";
+                    $"다운로드: {p.DownloadedCount} / {p.DownloadTotalCount}  {downloadingFileName}  {downloadingPercent:F1}%\n" +
+                    $"압축 해제: {p.ExtractedCount} / {p.ExtractionTotalCount}  {extractingFileName}  {extractingPercent:F1}%";
             });
 
             PatchRunOptions option = new(

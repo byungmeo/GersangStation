@@ -536,10 +536,25 @@ public static partial class AppDataManager
         => TrySaveServerClientSettings(server, settings);
 
     public static Task<AppDataOperationResult> SaveServerClientSettingsAsync(GameServer server, ClientSettings settings)
-        => SaveServerInstallPathAsync(server, settings.InstallPath);
+    {
+        string installPath = settings.InstallPath;
+        MultiClientMode mode = settings.MultiClientMode;
+        string client2Path = settings.ManualClient2Path;
+        string client3Path = settings.ManualClient3Path;
+        return UpdateServerClientSettingsAsync(server, saved =>
+        {
+            saved.InstallPath = installPath;
+            saved.MultiClientMode = mode;
+            saved.ManualClient2Path = client2Path;
+            saved.ManualClient3Path = client3Path;
+        });
+    }
 
     /// <summary>다른 설정을 유지하고 지정한 서버의 설치 경로만 저장합니다.</summary>
-    public static async Task<AppDataOperationResult> SaveServerInstallPathAsync(GameServer server, string installPath)
+    public static Task<AppDataOperationResult> SaveServerInstallPathAsync(GameServer server, string installPath)
+        => UpdateServerClientSettingsAsync(server, settings => settings.InstallPath = installPath);
+
+    private static async Task<AppDataOperationResult> UpdateServerClientSettingsAsync(GameServer server, Action<ClientSettings> update)
     {
         await ClientSettingsGate.WaitAsync().ConfigureAwait(false);
         try
@@ -550,7 +565,7 @@ public static partial class AppDataManager
 
             if (!all.Servers.TryGetValue(server, out var settings))
                 all.Servers[server] = settings = new ClientSettings();
-            settings.InstallPath = installPath;
+            update(settings);
             AppDataOperationResult result = await SaveAllServerClientSettingsAsync(all).ConfigureAwait(false);
             if (result.Success)
                 Interlocked.Increment(ref _serverInstallPathsVersion);
