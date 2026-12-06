@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using Core;
 using Core.Models;
 using GersangStation.Controls;
@@ -9,6 +10,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Windows.Storage.Pickers;
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -36,8 +38,6 @@ namespace GersangStation.Main.Setting
         private bool _isSaving;
         private bool _hasAutoSaveFailure;
         private string _saveStatusText = string.Empty;
-        private bool _client2Created;
-        private bool _client3Created;
 
         internal Task Initialization { get; private set; } = Task.CompletedTask;
         internal bool SettingsLoaded => _settingsLoaded;
@@ -51,10 +51,12 @@ namespace GersangStation.Main.Setting
         public bool CanRetryAutoSave => HasAutoSaveFailure && HasPendingSave && !_isSaving && IsEditorEnabled;
         public bool HasSettingsLoadFailure => _hasSettingsLoadFailure;
         public bool CanRetrySettingsLoad => HasSettingsLoadFailure && !_isLoadingSettings;
-        public string Client2StatusText => _client2Created ? "2클라 생성됨" : "2클라 미생성";
-        public string Client3StatusText => _client3Created ? "3클라 생성됨" : "3클라 미생성";
-        public string Client2StatusGlyph => _client2Created ? "\uE73E" : "\uE711";
-        public string Client3StatusGlyph => _client3Created ? "\uE73E" : "\uE711";
+        public bool IsClient2Created { get; private set; }
+        public bool IsClient3Created { get; private set; }
+        public string Client2StatusText => IsClient2Created ? "생성됨" : "미생성";
+        public string Client3StatusText => IsClient3Created ? "생성됨" : "미생성";
+        public string Client2StatusGlyph => IsClient2Created ? "\uE73E" : "\uE711";
+        public string Client3StatusGlyph => IsClient3Created ? "\uE73E" : "\uE711";
         public string Client2PathText => ClientSettings.Client2Path;
         public string Client3PathText => ClientSettings.Client3Path;
         public FrameworkElement ResultTeachingTipAnchor
@@ -349,14 +351,65 @@ namespace GersangStation.Main.Setting
 
         internal void RefreshMultiClientStatus()
         {
-            _client2Created = GameClientHelper.TryValidateCloneInstallPath(currentGameServer, ClientSettings.Client2Path).Success;
-            _client3Created = GameClientHelper.TryValidateCloneInstallPath(currentGameServer, ClientSettings.Client3Path).Success;
+            IsClient2Created = GameClientHelper.TryValidateCloneInstallPath(currentGameServer, ClientSettings.Client2Path).Success;
+            IsClient3Created = GameClientHelper.TryValidateCloneInstallPath(currentGameServer, ClientSettings.Client3Path).Success;
+            OnPropertyChanged(nameof(IsClient2Created));
+            OnPropertyChanged(nameof(IsClient3Created));
             OnPropertyChanged(nameof(Client2StatusText));
             OnPropertyChanged(nameof(Client3StatusText));
             OnPropertyChanged(nameof(Client2StatusGlyph));
             OnPropertyChanged(nameof(Client3StatusGlyph));
             OnPropertyChanged(nameof(Client2PathText));
             OnPropertyChanged(nameof(Client3PathText));
+        }
+
+        public static string FormatMultiClientStatus(string status, string path)
+            => string.IsNullOrEmpty(path) ? status : $"{status} ({path})";
+
+        public static string GetMultiClientModeDescription(bool isManual)
+            => isManual
+                ? "복사-붙여넣기로 수동 생성한 다클라를 지정하여 사용합니다."
+                : "고속 및 저용량 링크 방식으로 다클라를 자동 관리합니다. (권장)";
+
+        private async void Button_OpenMultiClientFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string path } || !IsEditorEnabled)
+                return;
+
+            if (!Directory.Exists(path))
+            {
+                RefreshMultiClientStatus();
+                return;
+            }
+
+            await SafeExecution.RunHandledAsync(() =>
+            {
+                var startInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+                startInfo.ArgumentList.Add(path);
+                Process.Start(startInfo)?.Dispose();
+            }, $"{nameof(ServerInstallPathSettingPage)}.{nameof(Button_OpenMultiClientFolder_Click)}");
+        }
+
+        private void Segmented_MultiClientMode_Loaded(object sender, RoutedEventArgs e)
+        {
+            var segmented = (Segmented)sender;
+            if (segmented.SelectedIndex < 0)
+                segmented.SelectedIndex = 0;
+        }
+
+        private void Segmented_MultiClientMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (sender is not Segmented { SelectedItem: SegmentedItem selectedMode })
+                return;
+
+            bool isManual = selectedMode == SegmentedItem_ManualMultiClient;
+            Visibility managedVisibility = isManual ? Visibility.Collapsed : Visibility.Visible;
+            Visibility manualVisibility = isManual ? Visibility.Visible : Visibility.Collapsed;
+            CreateMultiClientCard.Visibility = managedVisibility;
+            Client2ManagedPath.Visibility = managedVisibility;
+            Client3ManagedPath.Visibility = managedVisibility;
+            TextBox_Path2.Visibility = manualVisibility;
+            TextBox_Path3.Visibility = manualVisibility;
         }
 
         private void Button_CreateMultiClient_Click(object sender, RoutedEventArgs e)
@@ -468,27 +521,33 @@ namespace GersangStation.Main.Setting
             }
         }
 
-        private async void Button_Path_PickFolder_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+        private async void Button_Path_PickFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsEditorEnabled || sender is not Button { Tag: ValidatedTextBox pathInput } button)
+                return;
+
+            await SafeExecution.RunHandledAsync(() => PickInstallPathAsync(pathInput, button),
+                $"{nameof(ServerInstallPathSettingPage)}.{nameof(Button_Path_PickFolder_Click)}");
+        }
+
+        private async Task PickInstallPathAsync(ValidatedTextBox pathInput, Button button)
         {
             if (_installPage is not null)
-                await SafeExecution.RunHandledAsync(() => _installPage.PickExistingInstallPathAsync(TextBox_Path1),
-                    $"{nameof(ServerInstallPathSettingPage)}.{nameof(Button_Path_PickFolder_Click)}");
-            else if (sender is Button button)
             {
-                var picker = new FolderPicker(button.XamlRoot.ContentIslandEnvironment.AppWindowId)
-                {
-                    CommitButtonText = "폴더 선택",
-                    SuggestedStartLocation = PickerLocationId.ComputerFolder,
-                    ViewMode = PickerViewMode.List
-                };
-
-                var folder = await picker.PickSingleFolderAsync();
-                if (folder is not null)
-                {
-                    TextBox_Path1.Text = folder.Path;
-                }
-
+                await _installPage.PickExistingInstallPathAsync(pathInput);
+                return;
             }
+
+            var picker = new FolderPicker(button.XamlRoot.ContentIslandEnvironment.AppWindowId)
+            {
+                CommitButtonText = "폴더 선택",
+                SuggestedStartLocation = PickerLocationId.ComputerFolder,
+                ViewMode = PickerViewMode.List
+            };
+
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is not null)
+                pathInput.Text = folder.Path;
         }
     }
 }

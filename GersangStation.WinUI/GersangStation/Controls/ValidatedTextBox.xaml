@@ -8,24 +8,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Grid RowSpacing="12">
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState x:Name="Enabled">
-                    <VisualState.StateTriggers>
-                        <StateTrigger IsActive="{x:Bind IsEnabled, Mode=OneWay}" />
-                    </VisualState.StateTriggers>
-                </VisualState>
-                <VisualState x:Name="Disabled">
-                    <VisualState.StateTriggers>
-                        <StateTrigger IsActive="{x:Bind local:ValidatedTextBox.IsDisabled(IsEnabled), Mode=OneWay}" />
-                    </VisualState.StateTriggers>
-                    <VisualState.Setters>
-                        <Setter Target="ErrorTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
+    <Grid RowSpacing="4">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <!--  Header  -->
@@ -79,5 +62,22 @@
             Text="{x:Bind ErrorText, Mode=OneWay}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Enabled">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind IsEnabled, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="Disabled">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind local:ValidatedTextBox.IsDisabled(IsEnabled), Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="ErrorTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
     </Grid>
 </UserControl>

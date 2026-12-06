@@ -12,28 +12,15 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
+
     <Grid>
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState x:Name="EditorEnabled">
-                    <VisualState.StateTriggers>
-                        <StateTrigger IsActive="{x:Bind IsEditorEnabled, Mode=OneWay}" />
-                    </VisualState.StateTriggers>
-                </VisualState>
-                <VisualState x:Name="EditorDisabled">
-                    <VisualState.StateTriggers>
-                        <StateTrigger IsActive="{x:Bind IsEditorDisabled, Mode=OneWay}" />
-                    </VisualState.StateTriggers>
-                    <VisualState.Setters>
-                        <Setter Target="SaveStatusTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
-                        <Setter Target="Client2StatusIcon.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
-                        <Setter Target="Client2StatusTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
-                        <Setter Target="Client3StatusIcon.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
-                        <Setter Target="Client3StatusTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
         <ScrollView>
             <Grid RowSpacing="16">
                 <Grid.RowDefinitions>
@@ -43,12 +30,12 @@
                 </Grid.RowDefinitions>
 
                 <InfoBar
+                    Title="설치 경로 설정을 불러오지 못했습니다."
                     Grid.Row="0"
                     IsClosable="False"
                     IsOpen="{x:Bind HasSettingsLoadFailure, Mode=OneWay}"
                     Message="기존 설정을 보호하기 위해 편집을 잠시 중단했습니다. 파일 사용 여부와 접근 권한을 확인한 후 다시 불러와 주세요."
-                    Severity="Error"
-                    Title="설치 경로 설정을 불러오지 못했습니다.">
+                    Severity="Error">
                     <InfoBar.ActionButton>
                         <Button
                             Click="RetrySettingsLoadButton_Click"
@@ -81,6 +68,7 @@
                                         Click="Button_Path_PickFolder_Click"
                                         Content="..."
                                         Style="{StaticResource AccentButtonStyle}"
+                                        Tag="{x:Bind TextBox_Path1, Mode=OneTime}"
                                         ToolTipService.ToolTip="기존 게임 설치 경로 선택" />
                                     <Button
                                         x:Name="Button_InstallNew"
@@ -97,11 +85,11 @@
                             TextWrapping="Wrap"
                             Visibility="{x:Bind SaveStatusVisibility, Mode=OneWay}" />
                         <InfoBar
+                            Title="설치 경로를 저장하지 못했습니다."
                             IsClosable="False"
                             IsOpen="{x:Bind HasAutoSaveFailure, Mode=OneWay}"
                             Message="입력한 경로는 유지됩니다. 파일 사용 여부와 저장 권한을 확인한 후 다시 저장해 주세요. 저장 전에는 페이지를 이동할 수 없습니다."
-                            Severity="Error"
-                            Title="설치 경로를 저장하지 못했습니다.">
+                            Severity="Error">
                             <InfoBar.ActionButton>
                                 <Button
                                     Click="RetryAutoSaveButton_Click"
@@ -112,64 +100,139 @@
                     </StackPanel>
                 </toolkit:SettingsCard>
 
-                <toolkit:SettingsCard
+                <toolkit:SettingsExpander
                     Grid.Row="2"
-                    HorizontalContentAlignment="Stretch"
-                    ContentAlignment="Vertical"
-                    Description="거상은 한 컴퓨터에서 최대 3클라이언트까지 실행할 수 있습니다."
-                    Header="다클라 생성"
-                    IsEnabled="{x:Bind IsEditorEnabled, Mode=OneWay}">
-                    <StackPanel Spacing="12">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon
-                                x:Name="Client2StatusIcon"
-                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                FontSize="{x:Bind Client2StatusTextBlock.FontSize, Mode=OneWay}"
-                                Glyph="{x:Bind Client2StatusGlyph, Mode=OneWay}" />
-                            <TextBlock
-                                x:Name="Client2StatusTextBlock"
-                                Grid.Column="1"
-                                IsTextSelectionEnabled="True"
-                                TextWrapping="Wrap">
-                                <Run Text="{x:Bind Client2StatusText, Mode=OneWay}" />
-                                <Run Text=" (" />
-                                <Run Text="{x:Bind Client2PathText, Mode=OneWay}" />
-                                <Run Text=")" />
-                            </TextBlock>
-                        </Grid>
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon
-                                x:Name="Client3StatusIcon"
-                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                FontSize="{x:Bind Client3StatusTextBlock.FontSize, Mode=OneWay}"
-                                Glyph="{x:Bind Client3StatusGlyph, Mode=OneWay}" />
-                            <TextBlock
-                                x:Name="Client3StatusTextBlock"
-                                Grid.Column="1"
-                                IsTextSelectionEnabled="True"
-                                TextWrapping="Wrap">
-                                <Run Text="{x:Bind Client3StatusText, Mode=OneWay}" />
-                                <Run Text=" (" />
-                                <Run Text="{x:Bind Client3PathText, Mode=OneWay}" />
-                                <Run Text=")" />
-                            </TextBlock>
-                        </Grid>
-                        <Button
-                            x:Name="Button_CreateMultiClient"
-                            Click="Button_CreateMultiClient_Click"
-                            Content="다클라 생성"
-                            IsEnabled="{x:Bind TextBox_Path1.IsValid, Mode=OneWay}"
-                            Style="{ThemeResource AccentButtonStyle}" />
-                    </StackPanel>
-                </toolkit:SettingsCard>
+                    Header="다클라 설정"
+                    IsEnabled="{x:Bind IsEditorEnabled, Mode=OneWay}"
+                    IsExpanded="True">
+                    <toolkit:SettingsExpander.Description>
+                        <TextBlock Text="{x:Bind local:ServerInstallPathSettingPage.GetMultiClientModeDescription(SegmentedItem_ManualMultiClient.IsSelected), Mode=OneWay}" TextWrapping="Wrap" />
+                    </toolkit:SettingsExpander.Description>
+                    <toolkit:Segmented
+                        x:Name="Segmented_MultiClientMode"
+                        AutomationProperties.Name="다클라 설정 모드"
+                        Loaded="Segmented_MultiClientMode_Loaded"
+                        SelectionChanged="Segmented_MultiClientMode_SelectionChanged"
+                        SelectionMode="Single"
+                        Style="{StaticResource DefaultSegmentedStyle}">
+                        <toolkit:SegmentedItem x:Name="SegmentedItem_ManagedMultiClient" Content="링크 모드" />
+                        <toolkit:SegmentedItem x:Name="SegmentedItem_ManualMultiClient" Content="복붙 모드" />
+                    </toolkit:Segmented>
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard x:Name="CreateMultiClientCard" Header="링크 방식으로 다클라를 생성합니다.">
+                            <Button
+                                x:Name="Button_CreateMultiClient"
+                                Click="Button_CreateMultiClient_Click"
+                                Content="다클라 생성"
+                                IsEnabled="{x:Bind TextBox_Path1.IsValid, Mode=OneWay}"
+                                Style="{ThemeResource AccentButtonStyle}" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            HorizontalContentAlignment="Stretch"
+                            ContentAlignment="Vertical"
+                            Header="2클라">
+                            <Grid>
+                                <Grid x:Name="Client2ManagedPath" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon
+                                        x:Name="Client2StatusIcon"
+                                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                        FontSize="{x:Bind Client2StatusTextBlock.FontSize, Mode=OneWay}"
+                                        Glyph="{x:Bind Client2StatusGlyph, Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Client2StatusTextBlock"
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsTextSelectionEnabled="True"
+                                        Text="{x:Bind local:ServerInstallPathSettingPage.FormatMultiClientStatus(Client2StatusText, Client2PathText), Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap" />
+                                    <Button
+                                        Grid.Column="2"
+                                        AutomationProperties.Name="2클라 폴더 열기"
+                                        Click="Button_OpenMultiClientFolder_Click"
+                                        IsEnabled="{x:Bind IsClient2Created, Mode=OneWay}"
+                                        Style="{ThemeResource SubtleButtonStyle}"
+                                        Tag="{x:Bind Client2PathText, Mode=OneWay}"
+                                        ToolTipService.ToolTip="2클라 폴더 열기">
+                                        <SymbolIcon Symbol="OpenLocal" />
+                                    </Button>
+                                </Grid>
+                                <controls:ValidatedTextBox
+                                    x:Name="TextBox_Path2"
+                                    AutomationProperties.Name="2클라 경로"
+                                    Visibility="Collapsed">
+                                    <controls:ValidatedTextBox.InputRowRightContent>
+                                        <Button
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="2클라 폴더 선택"
+                                            Click="Button_Path_PickFolder_Click"
+                                            Content="..."
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Tag="{x:Bind TextBox_Path2, Mode=OneTime}"
+                                            ToolTipService.ToolTip="2클라 폴더 선택" />
+                                    </controls:ValidatedTextBox.InputRowRightContent>
+                                </controls:ValidatedTextBox>
+                            </Grid>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            HorizontalContentAlignment="Stretch"
+                            ContentAlignment="Vertical"
+                            Header="3클라">
+                            <Grid>
+                                <Grid x:Name="Client3ManagedPath" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon
+                                        x:Name="Client3StatusIcon"
+                                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                        FontSize="{x:Bind Client3StatusTextBlock.FontSize, Mode=OneWay}"
+                                        Glyph="{x:Bind Client3StatusGlyph, Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Client3StatusTextBlock"
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsTextSelectionEnabled="True"
+                                        Text="{x:Bind local:ServerInstallPathSettingPage.FormatMultiClientStatus(Client3StatusText, Client3PathText), Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap" />
+                                    <Button
+                                        Grid.Column="2"
+                                        AutomationProperties.Name="3클라 폴더 열기"
+                                        Click="Button_OpenMultiClientFolder_Click"
+                                        IsEnabled="{x:Bind IsClient3Created, Mode=OneWay}"
+                                        Style="{ThemeResource SubtleButtonStyle}"
+                                        Tag="{x:Bind Client3PathText, Mode=OneWay}"
+                                        ToolTipService.ToolTip="3클라 폴더 열기">
+                                        <SymbolIcon Symbol="OpenLocal" />
+                                    </Button>
+                                </Grid>
+                                <controls:ValidatedTextBox
+                                    x:Name="TextBox_Path3"
+                                    AutomationProperties.Name="3클라 경로"
+                                    Visibility="Collapsed">
+                                    <controls:ValidatedTextBox.InputRowRightContent>
+                                        <Button
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="3클라 폴더 선택"
+                                            Click="Button_Path_PickFolder_Click"
+                                            Content="..."
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Tag="{x:Bind TextBox_Path3, Mode=OneTime}"
+                                            ToolTipService.ToolTip="3클라 폴더 선택" />
+                                    </controls:ValidatedTextBox.InputRowRightContent>
+                                </controls:ValidatedTextBox>
+                            </Grid>
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
 
             </Grid>
         </ScrollView>
@@ -191,8 +254,29 @@
             IsLightDismissEnabled="True"
             PlacementMargin="0"
             PreferredPlacement="Top"
+            Subtitle="Subtitle"
             TailVisibility="Collapsed"
-            Target="{x:Bind ResultTeachingTipAnchor, Mode=OneWay}"
-            Subtitle="Subtitle" />
+            Target="{x:Bind ResultTeachingTipAnchor, Mode=OneWay}" />
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="EditorEnabled">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind IsEditorEnabled, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="EditorDisabled">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind IsEditorDisabled, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SaveStatusTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                        <Setter Target="Client2StatusIcon.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                        <Setter Target="Client2StatusTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                        <Setter Target="Client3StatusIcon.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                        <Setter Target="Client3StatusTextBlock.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
     </Grid>
 </Page>
