@@ -15,7 +15,7 @@ namespace GersangStation.Services;
 internal sealed class WindowPlacementService : IDisposable
 {
     private const int MinimumWidth = 1080;
-    private const int MinimumHeight = 760;
+    private const int MinimumHeight = 720;
     private const uint ShowMaximized = 3;
     private const uint ShowMinimized = 2;
     private const uint RestoreToMaximized = 2;

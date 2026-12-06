@@ -18,7 +18,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Left" />
         </Style>
         <Style x:Key="GameExtensionIconStyle" TargetType="FontIcon">
-            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontSize" Value="18" />
             <Setter Property="Glyph" Value="&#xE915;" />
         </Style>
         <Style
@@ -221,7 +221,7 @@
                         BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
                         BorderThickness="0,0,0,1"
                         Orientation="Vertical"
-                        Spacing="8">
+                        Spacing="4">
                         <RadioButtons
                             Header="게임 서버"
                             MaxColumns="3"
@@ -250,12 +250,9 @@
                                 x:Name="ClientSettingPageNavigateButton"
                                 Grid.Column="1"
                                 Click="ClientSettingPageNavigateButton_Click"
-                                Style="{ThemeResource AccentButtonStyle}"
+                                Style="{ThemeResource SubtleButtonStyle}"
                                 Visibility="{Binding ClientSettingButtonVisibility}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon FontSize="{Binding FontSize, ElementName=ClientSettingPageNavigateButton}" Glyph="&#xE713;" />
-                                    <TextBlock Text="설정" />
-                                </StackPanel>
+                                <FontIcon FontSize="{Binding FontSize, ElementName=ClientSettingPageNavigateButton}" Glyph="&#xE713;" />
                             </Button>
                             <Button
                                 x:Name="GameVersionCheckButton"
@@ -282,12 +279,64 @@
                         BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
                         BorderThickness="0,0,0,1"
                         Orientation="Vertical"
-                        Spacing="16">
-                        <ComboBox
-                            HorizontalAlignment="Stretch"
-                            Header="계정 프리셋"
-                            ItemsSource="{Binding PresetNumbers}"
-                            SelectedIndex="{Binding SelectedPreset, Mode=TwoWay}" />
+                        Spacing="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock
+                                x:Name="HeaderTextBlock"
+                                Grid.Row="0"
+                                Margin="{ThemeResource ComboBoxTopHeaderMargin}"
+                                FontWeight="{ThemeResource ComboBoxHeaderThemeFontWeight}"
+                                Foreground="{ThemeResource ComboBoxHeaderForeground}"
+                                LineHeight="20"
+                                Text="계정 프리셋"
+                                TextWrapping="Wrap" />
+                            <Grid Grid.Row="1" ColumnSpacing="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding PresetNumbers}"
+                                    SelectedIndex="{Binding SelectedPreset, Mode=TwoWay}" />
+                                <!--
+                                <Button
+                                    x:Name="BatchExecuteButton"
+                                    Grid.Column="1"
+                                    MinHeight="0"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"
+                                    FontSize="18"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    ToolTipService.ToolTip="일괄 로그인 및 실행">
+                                    <Viewbox StretchDirection="DownOnly">
+                                        <Grid Width="20" Height="20">
+                                            <FontIcon
+                                                FontSize="{Binding FontSize, ElementName=BatchExecuteButton}"
+                                                Glyph="&#xEB9E;"
+                                                RenderTransformOrigin="0.5,0.5">
+                                                <FontIcon.RenderTransform>
+                                                    <ScaleTransform ScaleX="-1" />
+                                                </FontIcon.RenderTransform>
+                                            </FontIcon>
+                                            <ProgressRing
+                                                Width="20"
+                                                Height="20"
+                                                MinWidth="0"
+                                                MinHeight="0"
+                                                Foreground="{Binding Foreground, ElementName=BatchExecuteButton}" />
+                                        </Grid>
+                                    </Viewbox>
+                                </Button>
+                                -->
+                            </Grid>
+                        </Grid>
+
                         <StackPanel Orientation="Vertical" Spacing="8">
                             <controls:AccountLaunchControl
                                 x:Name="Client1LaunchControl"
@@ -325,8 +374,7 @@
                     <StackPanel
                         Grid.Row="3"
                         Padding="8"
-                        Orientation="Vertical"
-                        Spacing="4">
+                        Orientation="Vertical">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Margin="8,0,0,0" Text="부가기능" />
                             <Button
@@ -342,7 +390,7 @@
                                 <FontIcon FontSize="14" Glyph="&#xE713;" />
                             </Button>
                         </StackPanel>
-                        <Grid ColumnSpacing="4" RowSpacing="4">
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />

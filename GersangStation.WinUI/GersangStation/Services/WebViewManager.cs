@@ -1147,54 +1147,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         EnsureLaunchAttempt(attempt);
         ulong navigationId = _session.NavigationId;
         _session.EnsureCurrentDocument(navigationId);
-        var inputTextBox = new TextBox
+        var dlg = new OtpCodeDialog
         {
-            Text = "",
-            PlaceholderText = "OTP 코드 8자리를 입력해주세요."
-        };
-        var errorTextBox = new TextBlock
-        {
-            Visibility = Visibility.Collapsed
-        };
-        inputTextBox.BeforeTextChanging += (s, e) =>
-        {
-            foreach (char c in e.NewText)
-            {
-                if (c < '0' || c > '9')
-                {
-                    errorTextBox.Text = "숫자만 입력 가능합니다.";
-                    errorTextBox.Visibility = Visibility.Visible;
-                    e.Cancel = true;
-                    return;
-                }
-            }
-            errorTextBox.Visibility = Visibility.Collapsed;
-        };
-
-        var dlg = new ContentDialog
-        {
-            XamlRoot = _currentWindow.Content.XamlRoot,
-            Title = "거상 OTP 인증번호",
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                Children = { inputTextBox, errorTextBox }
-            },
-            PrimaryButtonText = "확인",
-            SecondaryButtonText = "직접 입력",
-            CloseButtonText = "취소",
-            DefaultButton = ContentDialogButton.Primary
-        };
-        dlg.PrimaryButtonClick += (s, e) =>
-        {
-            string input = inputTextBox.Text;
-            bool invalid = string.IsNullOrEmpty(input) || input.Length != 8;
-            if (invalid)
-            {
-                errorTextBox.Text = "OTP 코드는 8자리입니다.";
-                errorTextBox.Visibility = Visibility.Visible;
-                e.Cancel = true;
-            }
+            XamlRoot = _currentWindow.Content.XamlRoot
         };
 
         using CancellationTokenSource countdown = CancellationTokenSource.CreateLinkedTokenSource(
@@ -1218,7 +1173,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         _session.EnsureCurrentDocument(navigationId);
         if (result == ContentDialogResult.Primary)
         {
-            await _session.ExecuteScriptAsync(InputOtpScript(inputTextBox.Text));
+            await _session.ExecuteScriptAsync(InputOtpScript(dlg.Code));
             _session.EnsureCurrentDocument(navigationId);
             EnsureLaunchAttempt(attempt);
             await _session.ExecuteScriptAsync(SubmitOtpScript);
