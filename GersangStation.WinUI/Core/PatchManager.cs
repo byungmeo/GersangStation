@@ -184,7 +184,7 @@ public sealed record PatchProgress(
 
 public sealed record ExtractJob(
     string ArchivePath,
-    string DestinationPath,
+    IReadOnlyList<string> DestinationPaths,
     IProgress<ExtractionProgress>? Progress = null,
     Action? OnBeforeExtract = null,
     Action? OnAfterExtract = null);
@@ -229,7 +229,7 @@ public sealed class ExtractorWorkerException : InvalidOperationException
 
 public sealed class ExtractorWorker
 {
-    private readonly IExtractor _extractor;
+    private readonly ZipFileExtractor _extractor;
     private readonly Channel<ExtractJob> _channel;
     private readonly Task _workerTask;
     int _maxExtractAttempts;
@@ -237,7 +237,7 @@ public sealed class ExtractorWorker
 
     public Task Completion => _workerTask;
 
-    public ExtractorWorker(IExtractor extractor, int maxExtractAttempts = 3, CancellationToken ct = default)
+    public ExtractorWorker(ZipFileExtractor extractor, int maxExtractAttempts = 3, CancellationToken ct = default)
     {
         _extractor = extractor ?? throw new ArgumentNullException(nameof(extractor));
         ArgumentOutOfRangeException.ThrowIfLessThan(maxExtractAttempts, 1);
@@ -268,22 +268,16 @@ public sealed class ExtractorWorker
     {
         await foreach (ExtractJob job in _channel.Reader.ReadAllAsync(_ct))
         {
-            ExtractorSupportProbeResult? supportProbeResult = (_extractor as IExtractorSupportProbe)?.ProbeSupport(job.ArchivePath);
-            if (!(supportProbeResult?.CanHandle ?? _extractor.CanHandle(job.ArchivePath)))
+            ExtractorSupportProbeResult support = _extractor.ProbeSupport(job.ArchivePath);
+            if (!support.CanHandle)
             {
-                string reason = supportProbeResult?.Reason is { Length: > 0 }
-                    ? supportProbeResult.Reason
-                    : $"Extractor '{_extractor.Name}' cannot handle archive '{job.ArchivePath}'.";
-                Exception innerException = supportProbeResult?.Exception
-                    ?? new NotSupportedException(reason);
-
                 throw new ExtractorWorkerException(
-                    reason,
+                    support.Reason,
                     _extractor.Name,
                     job.ArchivePath,
-                    job.DestinationPath,
+                    job.DestinationPaths[0],
                     ExtractorWorkerFailureStage.ValidateArchiveSupport,
-                    innerException);
+                    support.Exception);
             }
 
             Exception? lastException = null;
@@ -298,7 +292,7 @@ public sealed class ExtractorWorker
                 {
                     await _extractor.ExtractAsync(
                         job.ArchivePath,
-                        job.DestinationPath,
+                        job.DestinationPaths,
                         job.Progress,
                         _ct);
 
@@ -318,7 +312,7 @@ public sealed class ExtractorWorker
                         $"[ExtractorWorker] Extract failed. " +
                         $"attempt={attempt}/{_maxExtractAttempts}, " +
                         $"archive={job.ArchivePath}, " +
-                        $"dest={job.DestinationPath}, " +
+                        $"dest={string.Join(", ", job.DestinationPaths)}, " +
                         $"error={ex}");
 
                     if (attempt == _maxExtractAttempts)
@@ -332,7 +326,7 @@ public sealed class ExtractorWorker
                     $"Extraction failed after {_maxExtractAttempts} attempts. ArchivePath='{job.ArchivePath}'",
                     _extractor.Name,
                     job.ArchivePath,
-                    job.DestinationPath,
+                    (lastException as ZipFileExtractor.ZipExtractionOperationException)?.DestinationPath ?? job.DestinationPaths[0],
                     ExtractorWorkerFailureStage.ExtractArchive,
                     lastException,
                     attempt: _maxExtractAttempts,

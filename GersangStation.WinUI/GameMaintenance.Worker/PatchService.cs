@@ -10,7 +10,7 @@ namespace GameMaintenance.Worker;
 internal sealed class PatchService
 {
     private readonly Downloader _downloader = new(HttpClientProvider.Http);
-    private readonly IExtractor _extractor = new ZipFileExtractor();
+    private readonly ZipFileExtractor _extractor = new();
 
     public async Task RunAsync(
     GameServer targetServer,
@@ -119,7 +119,7 @@ internal sealed class PatchService
         PatchProgressState state = new()
         {
             DownloadTotalCount = items.Count,
-            ExtractionTotalCount = items.Count * patchRoots.Count
+            ExtractionTotalCount = items.Count
         };
 
         void ReportProgressSnapshot()
@@ -327,12 +327,12 @@ internal sealed class PatchService
 
                 onAfterDownload?.Invoke(item);
 
-                foreach (string destination in item.ExtractDestPaths)
+                if (item.ExtractDestPaths.Count > 0)
                 {
                     await worker.EnqueueAsync(
                         new ExtractJob(
                             item.DownloadDestPath,
-                            destination,
+                            item.ExtractDestPaths,
                             extractionProgress,
                             OnBeforeExtract: () => onBeforeExtract?.Invoke(item),
                             OnAfterExtract: () => onAfterExtract?.Invoke(item))).ConfigureAwait(false);
