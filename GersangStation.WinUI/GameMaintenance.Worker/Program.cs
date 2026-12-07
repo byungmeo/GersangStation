@@ -59,7 +59,7 @@ internal static class Program
                     await new PatchService().RunAsync(request.Server, request.CurrentVersion, request.Settings.InstallPath,
                         request.PatchOptions!, request.Settings,
                         new InlineProgress<PatchProgress>(p => messages.Writer.TryWrite(new(Progress: p))), operation.Token,
-                        ex => diagnostics.Add(RemoteFailure.Capture(ex)));
+                        ex => diagnostics.Add(RemoteFailure.Capture(ex)), request.CopyPatchPaths);
                 else
                 {
                     var cloneResult = new MultiClientService(operation.Token).TryCreateSymbolMultiClient(request.CloneOptions!);
@@ -109,14 +109,22 @@ internal static class Program
                 throw new InvalidDataException("설치 대상 경로에 기존 파일이 있거나 올바르지 않습니다. 다른 설치 경로를 선택해 주세요.");
             return;
         }
-        var validation = GameClientHelper.TryValidateInstallPath(request.Server, request.Settings.InstallPath);
-        if (!validation.Success) throw new InvalidDataException(validation.Reason, validation.Exception);
         if (request.Kind == OperationKind.Patch)
         {
             if (request.CurrentVersion <= 0 || request.CurrentVersion == int.MaxValue || request.PatchOptions is null
                 || !Enum.IsDefined(request.PatchOptions.ArchiveReuseMode)) throw new InvalidDataException("Invalid patch options.");
-            return;
+            if (request.Settings.MultiClientMode == MultiClientMode.CopyPaste)
+            {
+                if (request.CopyPatchPaths is not { Length: >= 1 and <= 3 })
+                    throw new InvalidDataException("Missing or invalid copy-paste patch targets.");
+                return;
+            }
+            if (request.CopyPatchPaths is not null)
+                throw new InvalidDataException("Copy-paste patch targets require copy-paste mode.");
         }
+        var validation = GameClientHelper.TryValidateInstallPath(request.Server, request.Settings.InstallPath);
+        if (!validation.Success) throw new InvalidDataException(validation.Reason, validation.Exception);
+        if (request.Kind == OperationKind.Patch) return;
         CreateSymbolMultiClientArgs clone = request.CloneOptions ?? throw new InvalidDataException("Missing clone options.");
         if (!SamePath(clone.InstallPath, request.Settings.InstallPath)
             || (!string.IsNullOrEmpty(clone.DestPath2) && !SamePath(clone.DestPath2, request.Settings.Client2Path))

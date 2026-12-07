@@ -53,6 +53,8 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
     private int? _currentClientVersion;
     private int? _latestServerVersion;
     private string _currentInstallPath = string.Empty;
+    private bool _usesCopyPasteMode;
+    private CopyPatchClient[] _copyClients = [];
     private LastPatchRecord? _lastPatchRecord;
     private bool _patchHistoryUnavailable;
     private bool _suppressServerSelectionChanged;
@@ -77,7 +79,9 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
         : _patchHistoryUnavailable ? "마지막 패치 기록을 불러오지 못했습니다."
         : "아직 완료된 패치 기록이 없습니다.";
     public bool IsRepatchEnabled => IsPatchStartEnabled && _lastPatchRecord is { } record
-        && record.CanReapply(_currentInstallPath, _currentClientVersion, _latestServerVersion)
+        && (_usesCopyPasteMode
+            ? _copyClients.Any(client => record.CanReapply(client.Path, client.Version, _latestServerVersion))
+            : record.CanReapply(_currentInstallPath, _currentClientVersion, _latestServerVersion))
         && (record.FromVersion == ManualUpgradeBoundaryVersion
             || _allPatchReadmeItems.Any(item => item.Version == record.FromVersion));
     public string PatchStatusHeader => GetPatchStatus().Header;
@@ -238,6 +242,8 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
             _currentInstallPath = string.Empty;
             _currentClientVersion = null;
             _latestServerVersion = null;
+            _usesCopyPasteMode = false;
+            _copyClients = [];
             DisplayLatestVersion = string.Empty;
             SelectedVersionItem = null;
             Versions.Clear();
@@ -255,14 +261,27 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
                 return;
             }
 
-            _currentInstallPath = clientSetting.InstallPath;
-            ApplyCurrentVersionState(clientSetting.InstallPath);
-            RebuildVersionChoices();
+            _usesCopyPasteMode = clientSetting.MultiClientMode == MultiClientMode.CopyPaste;
+            if (_usesCopyPasteMode)
+            {
+                CopyPatchClient[] clients = await Task.Run(() => CopyPatchClient.ReadConfigured(server, clientSetting), ct);
+                ct.ThrowIfCancellationRequested();
+                UpdateCopyPatchVersionState(clients);
+            }
+            else
+            {
+                _currentInstallPath = clientSetting.InstallPath;
+                ApplyCurrentVersionState(clientSetting.InstallPath);
+                RebuildVersionChoices();
+            }
 
             List<PatchReadmeInfoItem> items;
+            int? publishedVersion = null;
             try
             {
                 items = await PatchReadmeHelper.GetPatchInfoList(server, ct);
+                if (_usesCopyPasteMode && items.Count > 0)
+                    publishedVersion = await PatchManager.GetLatestServerVersionAsync(server, ct);
             }
             catch (Exception ex)
             {
@@ -283,9 +302,9 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
                 return;
             }
 
-            _latestServerVersion = latestPatchInfo.Version;
-            DisplayLatestVersion = latestPatchInfo.Display;
-
+            _latestServerVersion = publishedVersion ?? latestPatchInfo.Version;
+            DisplayLatestVersion = items.FirstOrDefault(item => item.Version == _latestServerVersion)?.Display
+                ?? $"v{_latestServerVersion}";
             _allPatchReadmeItems = items;
             RebuildVersionChoices();
         }
@@ -370,6 +389,59 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
         }
 
         _currentClientVersion = currentVersionResult.Version.Value;
+    }
+
+    private static Task<(CopyPatchClient[] Clients, HashSet<string> RunningPaths)> ReadCopyClientsAsync(
+        GameServer server, ClientSettings settings, CancellationToken ct = default)
+    {
+        string[] tracked = (App.CurrentWindow as MainWindow)?.GameStarter.ActiveClients
+            .Where(client => client.State is GameClientState.Starting or GameClientState.Running)
+            .Select(client => Path.TrimEndingDirectorySeparator(client.InstallPath.Trim()))
+            .ToArray() ?? [];
+
+        return Task.Run(() =>
+        {
+            CopyPatchClient[] clients = CopyPatchClient.ReadConfigured(server, settings);
+            HashSet<string> running = GameProcessPaths.FindRunningInstallPaths(clients.Select(client => client.Path));
+            running.UnionWith(tracked);
+            return (clients, running);
+        }, ct);
+    }
+
+    private void UpdateCopyPatchVersionState(CopyPatchClient[] clients)
+    {
+        _copyClients = clients;
+        CopyPatchClient? basis = clients.FirstOrDefault();
+        _currentInstallPath = basis?.Path ?? string.Empty;
+        _currentClientVersion = basis?.Version;
+        RebuildVersionChoices();
+        NotifyPatchStateChanged();
+    }
+
+    private CopyPatchSelection SelectCopyPatchTargets(
+        CopyPatchClient[] clients, HashSet<string> running, int fromVersion, int latestVersion, bool reapply)
+    {
+        List<CopyPatchClient> targets = [];
+        List<string> reinstallPaths = [];
+        foreach (CopyPatchClient client in clients)
+        {
+            if (running.Contains(client.Path) || client.Version < fromVersion || client.Version > latestVersion
+                || (!reapply && client.Version == latestVersion))
+                continue;
+
+            if (client.Version < ManualUpgradeBoundaryVersion && latestVersion >= ManualUpgradeBoundaryVersion)
+                reinstallPaths.Add(client.Path);
+            else
+                targets.Add(client);
+        }
+
+        return new(targets.ToArray(), reinstallPaths.ToArray());
+    }
+
+    private sealed record CopyPatchSelection(CopyPatchClient[] Targets, string[] ReinstallPaths)
+    {
+        public string ReinstallMessage => ReinstallPaths.Length == 0
+            ? string.Empty : "\n재설치가 필요한 경로:\n" + string.Join("\n", ReinstallPaths);
     }
 
     /// <summary>
@@ -648,7 +720,7 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
     }
 
     /// <summary>
-    /// 선택한 버전 기준으로 메인 클라이언트를 패치하고, 생성된 다클라를 설정 파일 보존 정책으로 갱신합니다.
+    /// 저장된 다클라 모드에 맞춰 적용할 경로와 패치 범위를 확인합니다.
     /// </summary>
     private void Button_PatchStart_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
         => SafeExecution.RunHandledAsync(StartPatchAsync, $"{nameof(GamePatchSettingPage)}.{nameof(Button_PatchStart_Click)}")
@@ -667,10 +739,10 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
         if (reapply is null ? !IsPatchStartEnabled : !IsRepatchEnabled)
             return;
 
-        if (SelectedVersionItem is null)
+        if ((reapply?.FromVersion ?? SelectedVersionItem?.Version) is not int fromVersion)
             return;
 
-        int fromVersion = reapply?.FromVersion ?? SelectedVersionItem.Version;
+        bool applyEarlierVersion = reapply is not null || fromVersion < _currentClientVersion;
         GameServer server = _selectedGameServer;
         IsDownloading = true;
         try
@@ -692,8 +764,38 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
                 return;
             }
 
-            if (reapply is not null && !reapply.CanReapply(clientSetting.InstallPath,
-                    PatchManager.TryGetCurrentClientVersion(clientSetting.InstallPath).Version, latestClientVersion))
+            string installPath = clientSetting.InstallPath;
+            CopyPatchSelection? copySelection = null;
+            if (clientSetting.MultiClientMode == MultiClientMode.CopyPaste)
+            {
+                var (clients, runningPaths) = await ReadCopyClientsAsync(server, clientSetting);
+                if (reapply is not null && !clients.Any(client => reapply.CanReapply(client.Path, client.Version, latestClientVersion)))
+                {
+                    ShowPatchResultTeachingTip("다시 패치 불가",
+                        "마지막 패치 기록에 해당하는 설치 경로나 버전을 확인해 주세요.", isError: true);
+                    return;
+                }
+
+                if (reapply is null && (clients.FirstOrDefault() is not { } lowest || fromVersion > lowest.Version))
+                {
+                    UpdateCopyPatchVersionState(clients);
+                    ShowPatchResultTeachingTip("패치 불가",
+                        "설치 경로나 게임 버전이 변경되었습니다. 현재 버전을 다시 확인해 주세요.", isError: true);
+                    return;
+                }
+
+                copySelection = SelectCopyPatchTargets(clients, runningPaths, fromVersion, latestClientVersion, applyEarlierVersion);
+                if (copySelection.Targets.FirstOrDefault() is not { } basis)
+                {
+                    ShowPatchResultTeachingTip("패치할 경로 없음",
+                        "현재 적용할 패치 대상이 없습니다." + copySelection.ReinstallMessage);
+                    return;
+                }
+
+                installPath = basis.Path;
+            }
+            else if (reapply is not null && !reapply.CanReapply(installPath,
+                    PatchManager.TryGetCurrentClientVersion(installPath).Version, latestClientVersion))
             {
                 ShowPatchResultTeachingTip("다시 패치 불가",
                     "설치 경로나 게임 버전이 변경되었습니다. 새로고침 후 다시 확인해주세요.", isError: true);
@@ -701,7 +803,7 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
             }
 
             string tempRoot = PatchManager.GetPatchTempRoot(
-                clientSetting.InstallPath,
+                installPath,
                 fromVersion,
                 latestClientVersion);
 
@@ -754,18 +856,22 @@ public sealed partial class GamePatchSettingPage : Page, INotifyPropertyChanged,
                 DeleteTempFilesAfterPatch: ShouldDeleteTemp,
                 ArchiveReuseMode: archiveReuseMode);
 
-            await GameMaintenanceService.PatchAsync(
-                server,
-                fromVersion,
-                clientSetting,
-                option,
-                patchProgress,
-                _patchCts.Token);
+            if (copySelection is null)
+                await GameMaintenanceService.PatchAsync(server, fromVersion, clientSetting, option, patchProgress, _patchCts.Token);
+            else
+                await GameMaintenanceService.PatchCopiesAsync(server, fromVersion,
+                    copySelection.Targets.Select(client => client.Path).ToArray(), option, patchProgress, _patchCts.Token);
 
-            RefreshInstalledVersionAfterPatch(clientSetting.InstallPath);
-            string? historyWarning = TrySaveLastPatchRecord(server, fromVersion, clientSetting.InstallPath);
+            RefreshInstalledVersionAfterPatch(installPath);
+            string? historyWarning = TrySaveLastPatchRecord(server, fromVersion, installPath);
+            if (copySelection is not null)
+            {
+                CopyPatchClient[] clients = await Task.Run(() => CopyPatchClient.ReadConfigured(server, clientSetting));
+                UpdateCopyPatchVersionState(clients);
+            }
+
             ProgressValue = ProgressMaximum;
-            ProgressText = historyWarning ?? "패치가 완료되었습니다.";
+            ProgressText = (historyWarning ?? "패치가 완료되었습니다.") + copySelection?.ReinstallMessage;
             ShowPatchResultTeachingTip("패치 성공", ProgressText);
         }
         catch (MaintenanceCanceledException ex)

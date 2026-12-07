@@ -1,3 +1,4 @@
+using Core;
 using Core.Models;
 using System;
 using System.Collections.Generic;
@@ -549,7 +550,7 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
                 if (processStartedAt is null || processStartedAt.Value < session.StartedAt.AddSeconds(-1))
                     continue;
 
-                string? executablePath = TryGetExecutablePath(process.Id);
+                string? executablePath = GameProcessPaths.TryGetExecutablePath(process.Id);
                 if (expectedExecutablePath is not null && executablePath is not null &&
                     !string.Equals(executablePath, expectedExecutablePath, StringComparison.OrdinalIgnoreCase))
                 {

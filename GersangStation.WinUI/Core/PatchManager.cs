@@ -353,7 +353,8 @@ public sealed class PatchManager
         DownloadPatchItem,
         ExtractPatchItem,
         ApplyMultiClientPatch,
-        CleanupTempDirectory
+        CleanupTempDirectory,
+        ValidatePatchTargets
     }
 
     /// <summary>

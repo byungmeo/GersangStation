@@ -442,34 +442,38 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
             _ => throw new ArgumentOutOfRangeException(nameof(clientIndex))
         };
         GameServer server = (GameServer)SelectedServerIndex;
+        ClientSettings settings = AppDataManager.LoadServerClientSettings(server);
         return window.GameLaunchCoordinator.ToggleAsync(server, clientIndex, accountId,
-            GetClientInstallPath(server, clientIndex), HandleClientExecuteAsync);
+            settings.GetLaunchInstallPath(clientIndex), attempt => HandleClientExecuteAsync(attempt, settings));
     }
 
     /// <summary>
     /// 슬롯별 클라이언트 경로와 실행 정책을 검사한 뒤 실제 게임 시작을 요청합니다.
     /// </summary>
-    private async Task<bool> HandleClientExecuteAsync(GameLaunchAttempt attempt)
+    private async Task<bool> HandleClientExecuteAsync(GameLaunchAttempt attempt, ClientSettings settings)
     {
         if (_shellWindow is not MainWindow window) return false;
         window.ClearGameLaunchWarnings();
         GameServer server = attempt.Server;
         int clientIndex = attempt.ClientIndex;
         string accountId = attempt.AccountId;
-        if (!await EnsureGamePathAvailableAsync(window, attempt)) return false;
-        ClientLaunchAvailability availability = GetClientLaunchAvailability(server, clientIndex);
+        bool isCopyPaste = settings.MultiClientMode == MultiClientMode.CopyPaste;
+        if (!isCopyPaste && !await EnsureGamePathAvailableAsync(window, attempt)) return false;
+        string clientLabel = isCopyPaste ? $"{clientIndex + 1}클라" : "게임";
+        string serverLabel = GameServerHelper.GetServerDisplayName(server);
+        ClientLaunchAvailability availability = GetClientLaunchAvailability(attempt, settings);
         switch (availability.Status)
         {
             case ClientLaunchStatus.InstallPathMissing:
                 attempt.Fail("경로 미설정");
                 window.ShowGameLaunchSettingsNotice(clientIndex, "설치 경로 미설정",
-                    $"{GameServerHelper.GetServerDisplayName(server)} 게임 설치 경로가 없습니다.",
+                    $"{serverLabel} {clientLabel} 설치 경로가 없습니다.",
                     SettingSection.GameInstall, server, "설치 경로 설정");
                 return false;
             case ClientLaunchStatus.InstallPathInvalid:
                 attempt.Fail("잘못된 경로");
                 window.ShowGameLaunchSettingsNotice(clientIndex, "잘못된 설치 경로",
-                    $"{GameServerHelper.GetServerDisplayName(server)} 게임 설치 경로가 올바르지 않습니다.",
+                    (isCopyPaste ? availability.Detail : null) ?? $"{serverLabel} {clientLabel} 설치 경로가 올바르지 않습니다.",
                     SettingSection.GameInstall, server, "설치 경로 설정");
                 return false;
             case ClientLaunchStatus.MultiClientSetupRequired:
@@ -485,6 +489,7 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
                 return false;
         }
 
+        if (isCopyPaste && !await EnsureGamePathAvailableAsync(window, attempt)) return false;
         if (string.IsNullOrWhiteSpace(accountId))
         {
             attempt.Fail("계정 미선택");
@@ -808,26 +813,18 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 현재 선택된 서버의 메인 클라이언트 버전과 최신 버전 표시를 갱신합니다.
+    /// 현재 선택된 서버에서 업데이트가 필요한 게임 버전을 확인합니다.
     /// </summary>
     private async Task UpdateServer()
     {
         GameServer server = AppDataManager.SelectedServer = (GameServer)SelectedServerIndex;
-        string clientInstallPath = GetClientInstallPath(server, clientIndex: 0);
-        bool hasValidInstallPath = GameClientHelper.IsValidInstallPath(server, clientInstallPath, out _);
-        if (!hasValidInstallPath)
-        {
-            SetVersionStatus(
-                "게임 버전 확인 실패",
-                clientSettingVisible: Visibility.Visible,
-                refreshVisible: Visibility.Collapsed,
-                patchVisible: Visibility.Collapsed);
-            return;
-        }
-
-        ClientVersionReadResult currentVersionResult = PatchManager.TryGetCurrentClientVersion(clientInstallPath);
-        int currentVersion = currentVersionResult.Success ? currentVersionResult.Version ?? 0 : 0;
-        if (!currentVersionResult.Success || currentVersion <= 0)
+        ClientSettings settings = AppDataManager.LoadServerClientSettings(server);
+        int? installedVersion = settings.MultiClientMode == MultiClientMode.CopyPaste
+            ? CopyPatchClient.ReadConfigured(server, settings).FirstOrDefault()?.Version
+            : GameClientHelper.IsValidInstallPath(server, settings.InstallPath, out _)
+                ? PatchManager.GetCurrentClientVersion(settings.InstallPath)
+                : null;
+        if (installedVersion is not int currentVersion || currentVersion <= 0)
         {
             SetVersionStatus(
                 "게임 버전 확인 실패",
@@ -954,21 +951,6 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 서버와 슬롯 번호에 대응하는 실제 클라이언트 설치 경로를 반환합니다.
-    /// </summary>
-    private static string GetClientInstallPath(GameServer server, int clientIndex)
-    {
-        ClientSettings settings = AppDataManager.LoadServerClientSettings(server);
-        return clientIndex switch
-        {
-            0 => settings.InstallPath,
-            1 => settings.Client2Path,
-            2 => settings.Client3Path,
-            _ => throw new ArgumentOutOfRangeException(nameof(clientIndex), clientIndex, null),
-        };
-    }
-
-    /// <summary>
     /// 모든 슬롯을 사용 가능하게 유지합니다. 실제 경로 검증과 실행 중 여부는 별도로 판단합니다.
     /// </summary>
     private void RefreshClientAvailabilityState()
@@ -980,8 +962,10 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
     /// <summary>
     /// 현재 선택한 서버의 경로 유효성과, 버튼 번호 기준 전역 런타임 상태를 함께 반영한 실행 가능 상태를 계산합니다.
     /// </summary>
-    private ClientLaunchAvailability GetClientLaunchAvailability(GameServer server, int clientIndex)
+    private ClientLaunchAvailability GetClientLaunchAvailability(GameLaunchAttempt attempt, ClientSettings settings)
     {
+        GameServer server = attempt.Server;
+        int clientIndex = attempt.ClientIndex;
         GameClientState runtimeState = (_shellWindow?.GameStarter ?? _gameStarter)?.GetClientState(server, clientIndex, null) ?? GameClientState.Available;
         if (runtimeState == GameClientState.RetryCooldown)
             return new ClientLaunchAvailability(ClientLaunchStatus.RetryCooldown);
@@ -992,7 +976,26 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
         if (runtimeState == GameClientState.Running)
             return new ClientLaunchAvailability(ClientLaunchStatus.Running);
 
-        ClientSettings settings = AppDataManager.LoadServerClientSettings(server);
+        if (settings.MultiClientMode == MultiClientMode.CopyPaste)
+        {
+            if (string.IsNullOrWhiteSpace(attempt.InstallPath))
+                return new ClientLaunchAvailability(ClientLaunchStatus.InstallPathMissing);
+
+            var validation = clientIndex == 0
+                ? GameClientHelper.TryValidateInstallPath(server, attempt.InstallPath)
+                : GameClientHelper.TryValidateCloneInstallPath(server, attempt.InstallPath);
+            if (!validation.Success)
+                return new ClientLaunchAvailability(ClientLaunchStatus.InstallPathInvalid);
+
+            if (clientIndex > 0 && GameClientHelper.FindDuplicateInstallSlot(
+                [settings.InstallPath, settings.ManualClient2Path, settings.ManualClient3Path], clientIndex) is int duplicate)
+            {
+                return new ClientLaunchAvailability(ClientLaunchStatus.InstallPathInvalid,
+                    $"{clientIndex + 1}클라가 {duplicate + 1}클라와 같은 설치 경로를 사용합니다.");
+            }
+
+            return new ClientLaunchAvailability(ClientLaunchStatus.Available);
+        }
 
         string mainInstallPath = settings.InstallPath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(mainInstallPath))
@@ -1004,12 +1007,7 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
         if (clientIndex == 0)
             return new ClientLaunchAvailability(ClientLaunchStatus.Available);
 
-        string clonePath = clientIndex switch
-        {
-            1 => settings.Client2Path,
-            2 => settings.Client3Path,
-            _ => throw new ArgumentOutOfRangeException(nameof(clientIndex), clientIndex, null),
-        };
+        string clonePath = attempt.InstallPath;
 
         if (!GameClientHelper.IsValidCloneInstallPath(server, clonePath, out string cloneReason))
             return new ClientLaunchAvailability(ClientLaunchStatus.MultiClientSetupRequired, cloneReason);

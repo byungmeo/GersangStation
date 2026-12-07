@@ -422,10 +422,7 @@ namespace GersangStation.Main.Setting
             TextBox_Path3.Visibility = manualVisibility;
 
             if (isManual)
-            {
-                ValidateManualClientPath(TextBox_Path2);
-                ValidateManualClientPath(TextBox_Path3);
-            }
+                ValidateManualClientPaths();
 
             if (_settingsLoaded && !_isInitializing)
                 ClientSettings.MultiClientMode = isManual ? MultiClientMode.CopyPaste : MultiClientMode.Link;
@@ -477,15 +474,24 @@ namespace GersangStation.Main.Setting
             ApplyPathValidation(textBox, GameClientHelper.TryValidateInstallPath(currentGameServer, textBox.Text));
             OnPropertyChanged(nameof(textBox.IsValid));
             RefreshMultiClientStatus();
+            if (SegmentedItem_ManualMultiClient?.IsSelected == true)
+                ValidateManualClientPaths();
         }
 
         private void TextBox_ManualClientPath_TextChanged(object sender, TextChangedEventArgs e)
+            => ValidateManualClientPaths();
+
+        private void ValidateManualClientPaths()
         {
-            if (sender is ValidatedTextBox textBox)
-                ValidateManualClientPath(textBox);
+            if (TextBox_Path1 is null || TextBox_Path2 is null || TextBox_Path3 is null)
+                return;
+
+            string[] paths = [TextBox_Path1.Text, TextBox_Path2.Text, TextBox_Path3.Text];
+            ValidateManualClientPath(TextBox_Path2, paths, clientIndex: 1);
+            ValidateManualClientPath(TextBox_Path3, paths, clientIndex: 2);
         }
 
-        private void ValidateManualClientPath(ValidatedTextBox textBox)
+        private void ValidateManualClientPath(ValidatedTextBox textBox, string[] paths, int clientIndex)
         {
             if (string.IsNullOrWhiteSpace(textBox.Text))
             {
@@ -494,7 +500,15 @@ namespace GersangStation.Main.Setting
                 return;
             }
 
-            ApplyPathValidation(textBox, GameClientHelper.TryValidateCloneInstallPath(currentGameServer, textBox.Text));
+            var validation = GameClientHelper.TryValidateCloneInstallPath(currentGameServer, textBox.Text);
+            if (validation.Success && GameClientHelper.FindDuplicateInstallSlot(paths, clientIndex) is int duplicate)
+            {
+                textBox.IsValid = false;
+                textBox.ErrorText = $"{duplicate + 1}클라와 같은 설치 경로입니다.";
+                return;
+            }
+
+            ApplyPathValidation(textBox, validation);
         }
 
         private void ApplyPathValidation(ValidatedTextBox textBox, GameClientHelper.InstallPathValidationResult validationResult)

@@ -31,6 +31,11 @@ internal static class GameMaintenanceService
         PatchRunOptions options, IProgress<PatchProgress>? progress, CancellationToken ct)
         => RunAsync(new(OperationKind.Patch, server, settings, version, options), progress, ct);
 
+    public static Task PatchCopiesAsync(GameServer server, int version, string[] paths,
+        PatchRunOptions options, IProgress<PatchProgress>? progress, CancellationToken ct)
+        => RunAsync(new(OperationKind.Patch, server, new ClientSettings { MultiClientMode = MultiClientMode.CopyPaste },
+            version, options, CopyPatchPaths: paths), progress, ct);
+
     public static Task CreateMultiClientAsync(GameServer server, ClientSettings settings,
         CreateSymbolMultiClientArgs args, CancellationToken ct = default)
         => RunAsync(new(OperationKind.CreateMultiClient, server, settings, CloneOptions: args), null, ct);

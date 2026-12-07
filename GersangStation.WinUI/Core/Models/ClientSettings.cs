@@ -54,6 +54,20 @@ public sealed class ClientSettings : INotifyPropertyChanged
     [JsonIgnore] public string Client2Path => BuildStationManagedMultiClientPath(2);
     [JsonIgnore] public string Client3Path => BuildStationManagedMultiClientPath(3);
 
+    public string GetLaunchInstallPath(int clientIndex)
+    {
+        string path = (clientIndex, MultiClientMode) switch
+        {
+            (0, _) => InstallPath,
+            (1, MultiClientMode.CopyPaste) => ManualClient2Path,
+            (2, MultiClientMode.CopyPaste) => ManualClient3Path,
+            (1, _) => Client2Path,
+            (2, _) => Client3Path,
+            _ => throw new ArgumentOutOfRangeException(nameof(clientIndex))
+        };
+        return MultiClientMode == MultiClientMode.CopyPaste ? path?.Trim() ?? string.Empty : path;
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>

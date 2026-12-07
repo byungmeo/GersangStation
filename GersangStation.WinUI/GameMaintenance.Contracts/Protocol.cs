@@ -11,7 +11,8 @@ public sealed record OperationRequest(
     OperationKind Kind, GameServer Server, ClientSettings Settings,
     int CurrentVersion = 0, PatchRunOptions? PatchOptions = null,
     CreateSymbolMultiClientArgs? CloneOptions = null,
-    DownloadExistingArtifactMode InstallArchiveReuseMode = DownloadExistingArtifactMode.ResumeIfPossible);
+    DownloadExistingArtifactMode InstallArchiveReuseMode = DownloadExistingArtifactMode.ResumeIfPossible,
+    string[]? CopyPatchPaths = null);
 
 public sealed record PipeMessage(
     OperationRequest? Request = null, PatchProgress? Progress = null,

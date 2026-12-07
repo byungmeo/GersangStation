@@ -20,7 +20,8 @@ internal sealed class PatchService
     ClientSettings clientSettings,
     IProgress<PatchProgress>? progress,
     CancellationToken ct,
-    Action<Exception>? recordDiagnostic = null)
+    Action<Exception>? recordDiagnostic = null,
+    IReadOnlyList<string>? copyPatchPaths = null)
     {
         Debug.WriteLine(
             $"RunAsync\n\t" +
@@ -28,11 +29,18 @@ internal sealed class PatchService
             $"currentVersion: {currentClientVersion}\n\t" +
             $"clientPath: {originClientPath}");
 
-        // Capture eligible destinations before patching. Copy-paste clients receive the main client's archives.
-        List<string> patchRoots = BuildPatchRoots(targetServer, originClientPath, clientSettings);
-        CreateSymbolMultiClientArgs? multiClientPatchArgs = clientSettings.MultiClientMode == MultiClientMode.CopyPaste
-            ? null
-            : BuildExistingMultiClientPatchArgs(targetServer, originClientPath, clientSettings);
+        CopyPatchClient[]? copyClients = copyPatchPaths is null
+            ? null : ValidateCopyPatchClients(targetServer, currentClientVersion, copyPatchPaths);
+        if (copyClients is not null)
+            originClientPath = copyClients[0].Path;
+
+        string[] patchRoots = copyClients is null
+            ? [Path.GetFullPath(originClientPath.Trim())]
+            : copyClients.Select(client => client.Path).ToArray();
+        CreateSymbolMultiClientArgs? multiClientPatchArgs = copyClients is null
+            ? BuildExistingMultiClientPatchArgs(targetServer, originClientPath, clientSettings)
+            : null;
+        CheckCopyTargetsAreStopped();
 
         int latestClientVersion;
         try
@@ -46,6 +54,18 @@ internal sealed class PatchService
                 targetServer,
                 PatchFailureStage.ResolveLatestVersion,
                 ex);
+        }
+
+        if (copyClients is not null)
+        {
+            CopyPatchClient? newer = copyClients.FirstOrDefault(client => client.Version > latestClientVersion);
+            if (newer is not null)
+                throw InvalidCopyTarget(targetServer, newer.Path, "대상 클라이언트가 서버 패치 버전보다 최신입니다.");
+            if (currentClientVersion < GameClientHelper.MultiClientLayoutBoundaryVersion
+                && latestClientVersion >= GameClientHelper.MultiClientLayoutBoundaryVersion)
+            {
+                throw InvalidCopyTarget(targetServer, originClientPath, "이 버전의 클라이언트는 재설치가 필요합니다.");
+            }
         }
 
         if (multiClientPatchArgs is not null)
@@ -95,6 +115,12 @@ internal sealed class PatchService
                 patchRoots,
                 tempRoot,
                 ct);
+            if (copyClients is not null)
+            {
+                // Keep a failed or interrupted copy eligible for a normal retry.
+                items = items.OrderBy(item => item.DownloadUrl.AbsolutePath.EndsWith(
+                    "/Online/vsn.dat.gsz", StringComparison.OrdinalIgnoreCase)).ToList();
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -165,6 +191,7 @@ internal sealed class PatchService
         DownloadOptions downloadOptions = CreateDownloadOptions(options);
 
         bool patchSucceeded = false;
+        bool startedExtracting = false;
 
         try
         {
@@ -197,6 +224,17 @@ internal sealed class PatchService
                     },
                     onBeforeExtract: item =>
                     {
+                        CheckCopyTargetsAreStopped();
+                        if (copyClients is not null && !startedExtracting)
+                        {
+                            foreach (CopyPatchClient client in copyClients)
+                            {
+                                if (CopyPatchClient.Read(targetServer, client.Path)?.Version != client.Version)
+                                    throw InvalidCopyTarget(targetServer, client.Path, "대상 경로나 설치 버전이 바뀌었습니다. 다시 시도해 주세요.");
+                            }
+                            startedExtracting = true;
+                        }
+
                         state.Update(s =>
                         {
                             s.ExtractingFileName = item.FileName;
@@ -274,6 +312,16 @@ internal sealed class PatchService
                 }
             }
         }
+
+        void CheckCopyTargetsAreStopped()
+        {
+            if (copyClients is null)
+                return;
+
+            string? runningPath = GameProcessPaths.FindRunningInstallPaths(patchRoots).FirstOrDefault();
+            if (runningPath is not null)
+                throw InvalidCopyTarget(targetServer, runningPath, "패치 대상 클라이언트가 실행 중입니다. 게임을 종료한 뒤 다시 시도해 주세요.");
+        }
     }
 
     public async Task ApplyPatchAsync(
@@ -350,6 +398,7 @@ internal sealed class PatchService
             // Do not acknowledge cancellation while extraction is still touching game files.
             try { await worker.Completion.ConfigureAwait(false); }
             catch (OperationCanceledException) { }
+            catch (PatchOperationException) { throw; }
             catch (Exception ex)
             {
                 throw new PatchOperationException("Failed while extracting downloaded patch items.",
@@ -425,24 +474,23 @@ internal sealed class PatchService
         return items;
     }
 
-    internal static List<string> BuildPatchRoots(GameServer server, string mainPath, ClientSettings settings)
+    private static CopyPatchClient[] ValidateCopyPatchClients(GameServer server, int fromVersion, IReadOnlyList<string> paths)
     {
-        List<string> roots = [Path.TrimEndingDirectorySeparator(Path.GetFullPath(mainPath.Trim()))];
-        if (settings.MultiClientMode != MultiClientMode.CopyPaste)
-            return roots;
-
-        foreach (string candidate in new[] { settings.ManualClient2Path, settings.ManualClient3Path })
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<CopyPatchClient> clients = [];
+        foreach (string path in paths)
         {
-            if (!GameClientHelper.TryValidateCloneInstallPath(server, candidate).Success)
-                continue;
-
-            string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate.Trim()));
-            if (!roots.Contains(path, StringComparer.OrdinalIgnoreCase))
-                roots.Add(path);
+            CopyPatchClient? client = CopyPatchClient.Read(server, path);
+            if (client is null || client.Version < fromVersion || !seen.Add(client.Path))
+                throw InvalidCopyTarget(server, path, "패치 대상 경로나 버전이 올바르지 않습니다.");
+            clients.Add(client);
         }
-
-        return roots;
+        return clients.ToArray();
     }
+
+    private static PatchOperationException InvalidCopyTarget(GameServer server, string path, string message)
+        => new($"{message}\n{path}", server, PatchFailureStage.ValidatePatchTargets,
+            new InvalidOperationException(message), targetPath: path);
 
     internal static CreateSymbolMultiClientArgs BuildExistingMultiClientPatchArgs(
         GameServer targetServer, string originClientPath, ClientSettings clientSettings)
