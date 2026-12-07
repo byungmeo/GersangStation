@@ -421,6 +421,12 @@ namespace GersangStation.Main.Setting
             TextBox_Path2.Visibility = manualVisibility;
             TextBox_Path3.Visibility = manualVisibility;
 
+            if (isManual)
+            {
+                ValidateManualClientPath(TextBox_Path2);
+                ValidateManualClientPath(TextBox_Path3);
+            }
+
             if (_settingsLoaded && !_isInitializing)
                 ClientSettings.MultiClientMode = isManual ? MultiClientMode.CopyPaste : MultiClientMode.Link;
         }
@@ -468,15 +474,35 @@ namespace GersangStation.Main.Setting
         private void ValidateInstallPath()
         {
             var textBox = TextBox_Path1;
-            GameClientHelper.InstallPathValidationResult validationResult =
-                GameClientHelper.TryValidateInstallPath(currentGameServer, textBox.Text);
+            ApplyPathValidation(textBox, GameClientHelper.TryValidateInstallPath(currentGameServer, textBox.Text));
+            OnPropertyChanged(nameof(textBox.IsValid));
+            RefreshMultiClientStatus();
+        }
 
+        private void TextBox_ManualClientPath_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (sender is ValidatedTextBox textBox)
+                ValidateManualClientPath(textBox);
+        }
+
+        private void ValidateManualClientPath(ValidatedTextBox textBox)
+        {
+            if (string.IsNullOrWhiteSpace(textBox.Text))
+            {
+                textBox.IsValid = true;
+                textBox.ErrorText = string.Empty;
+                return;
+            }
+
+            ApplyPathValidation(textBox, GameClientHelper.TryValidateCloneInstallPath(currentGameServer, textBox.Text));
+        }
+
+        private void ApplyPathValidation(ValidatedTextBox textBox, GameClientHelper.InstallPathValidationResult validationResult)
+        {
             textBox.IsValid = validationResult.Success;
             textBox.ErrorText = validationResult.Success
                 ? string.Empty
                 : BuildInstallPathValidationMessage(currentGameServer, textBox.Text, validationResult);
-            OnPropertyChanged(nameof(textBox.IsValid));
-            RefreshMultiClientStatus();
         }
 
         /// <summary>

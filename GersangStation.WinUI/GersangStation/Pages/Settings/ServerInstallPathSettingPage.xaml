@@ -166,6 +166,7 @@
                                     x:Name="TextBox_Path2"
                                     AutomationProperties.Name="2클라 경로"
                                     Text="{x:Bind ClientSettings.ManualClient2Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    TextChanged="TextBox_ManualClientPath_TextChanged"
                                     Visibility="Collapsed">
                                     <controls:ValidatedTextBox.InputRowRightContent>
                                         <Button
@@ -219,6 +220,7 @@
                                     x:Name="TextBox_Path3"
                                     AutomationProperties.Name="3클라 경로"
                                     Text="{x:Bind ClientSettings.ManualClient3Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    TextChanged="TextBox_ManualClientPath_TextChanged"
                                     Visibility="Collapsed">
                                     <controls:ValidatedTextBox.InputRowRightContent>
                                         <Button
