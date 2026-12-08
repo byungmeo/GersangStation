@@ -24,14 +24,17 @@ public static class GameWindow
     public static bool TryGetGersangMainWindow(int processId, out nint window)
         => TryGetTopLevelWindow(processId, GersangMainWindowClass, out window);
 
-    private static bool TryGetTopLevelWindow(int processId, string? requiredClass, out nint window)
+    internal static bool TryGetGersangMainWindow(int processId, bool includeMinimized, out nint window)
+        => TryGetTopLevelWindow(processId, GersangMainWindowClass, out window, includeMinimized);
+
+    private static bool TryGetTopLevelWindow(int processId, string? requiredClass, out nint window, bool includeMinimized = false)
     {
         nint result = 0;
         if (processId > 0)
         {
             EnumWindows((candidate, _) =>
             {
-                if (!IsWindowVisible(candidate) || IsIconic(candidate) || GetWindow(candidate, GwOwner) != 0)
+                if (!IsWindowVisible(candidate) || (!includeMinimized && IsIconic(candidate)) || GetWindow(candidate, GwOwner) != 0)
                     return true;
 
                 GetWindowThreadProcessId(candidate, out int candidatePid);

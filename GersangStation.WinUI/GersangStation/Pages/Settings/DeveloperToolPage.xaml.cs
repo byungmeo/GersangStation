@@ -1,6 +1,7 @@
 using Core;
 using Core.Models;
 using GersangStation.Diagnostics;
+using GersangStation.Shared.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
@@ -11,6 +12,7 @@ namespace GersangStation.Main.Setting;
 
 public sealed partial class DeveloperToolPage : Page
 {
+    private bool _updatingWindowSwitchMethod = true;
     private bool _isDowngrading;
     private bool _resultTipClosing;
     private (string Title, string Message)? _pendingResult;
@@ -18,12 +20,37 @@ public sealed partial class DeveloperToolPage : Page
     public DeveloperToolPage()
     {
         InitializeComponent();
+        RefreshWindowSwitchMethods();
         Unloaded += (_, _) =>
         {
             _pendingResult = null;
             try { DowngradeResultTip.IsOpen = false; }
             catch (Exception ex) { App.ExceptionHandler.RecordRecoverable(ex, "DeveloperToolPage.CloseResult"); }
         };
+    }
+
+    private void RefreshWindowSwitchMethods()
+    {
+        _updatingWindowSwitchMethod = true;
+        try
+        {
+            CycleWindowSwitchMethodComboBox.SelectedIndex = (int)AppDataManager.GetWindowSwitchMethod(WindowSwitchMode.Cycle);
+            DirectWindowSwitchMethodComboBox.SelectedIndex = (int)AppDataManager.GetWindowSwitchMethod(WindowSwitchMode.Direct);
+        }
+        finally { _updatingWindowSwitchMethod = false; }
+    }
+
+    private void WindowSwitchMethod_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (_updatingWindowSwitchMethod || sender is not ComboBox { SelectedIndex: 0 or 1 } combo)
+            return;
+        WindowSwitchMode mode = combo == CycleWindowSwitchMethodComboBox ? WindowSwitchMode.Cycle : WindowSwitchMode.Direct;
+        try { AppDataManager.SetWindowSwitchMethod(mode, (GameWindowSwitchMethod)combo.SelectedIndex); }
+        catch (Exception ex)
+        {
+            RefreshWindowSwitchMethods();
+            _ = App.ExceptionHandler.ShowRecoverableAsync(ex, "DeveloperToolPage.SaveWindowSwitchMethod");
+        }
     }
 
     /// <summary>

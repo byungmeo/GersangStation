@@ -9,6 +9,31 @@ public static partial class AppDataManager
     private const string WindowSwitchPreferencesSettingKey = "WindowSwitchPreferences";
 
     public static event EventHandler<WindowSwitchSettings>? WindowSwitchPreferencesChanged;
+    public static event EventHandler<WindowSwitchMode>? WindowSwitchMethodChanged;
+
+    public static GameWindowSwitchMethod GetWindowSwitchMethod(WindowSwitchMode mode)
+    {
+        if (LocalSettings.Values.TryGetValue(GetWindowSwitchMethodKey(mode), out object? stored) &&
+            stored is int method && Enum.IsDefined((GameWindowSwitchMethod)method))
+            return (GameWindowSwitchMethod)method;
+
+        return mode == WindowSwitchMode.Cycle ? GameWindowSwitchMethod.AttachedInput : GameWindowSwitchMethod.WindowHotkey;
+    }
+
+    public static void SetWindowSwitchMethod(WindowSwitchMode mode, GameWindowSwitchMethod method)
+    {
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method));
+        SaveLocalSetting(GetWindowSwitchMethodKey(mode), (int)method);
+        WindowSwitchMethodChanged?.Invoke(null, mode);
+    }
+
+    private static string GetWindowSwitchMethodKey(WindowSwitchMode mode) => mode switch
+    {
+        WindowSwitchMode.Cycle => "WindowSwitchCycleMethod",
+        WindowSwitchMode.Direct => "WindowSwitchDirectMethod",
+        _ => throw new ArgumentOutOfRangeException(nameof(mode))
+    };
 
     public static WindowSwitchSettings WindowSwitchPreferences
     {

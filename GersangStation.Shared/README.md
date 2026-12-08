@@ -30,10 +30,8 @@ Geometry and cursor reads/writes use a consistent per-monitor-aware DPI context.
 
 ## Window switching
 
-`Input/WindowSwitchService` uses the host's HWND and Windows message loop. Create one instance per HWND and dispose it on the owning UI thread. A WinForms host can create it when its handle is created and dispose it before recreating or destroying that handle. Host code supplies running slots and game PIDs through `SetClients`, settings through `SetBindings`, and the host's permission policy through `SetEnabled`.
+`Input/GameWindowSwitchController` uses the host's HWND and Windows message loop. Create and dispose it on the thread that owns the HWND. The host supplies running slots and game PIDs with `SetClients`, selects the method and shortcut bindings with `Configure`, and calls `Tick` on its UI thread while `NeedsTick` is true.
 
-A binding with no client index cycles available windows in slot order once two clients are running. Individual bindings use zero-based slot indices and register when their client is running. `SetSuspended` releases the registrations during shortcut capture. `TryCheckHotkey` checks a proposed shortcut against Windows, and supplied diagnostics report native registration and lifecycle failures to the host.
+A binding with no client index cycles available windows in slot order once two game windows are available. Direct bindings use zero-based slot indices. `SetSuspended` releases active registrations during shortcut capture. `TryCheckHotkey` probes a proposed shortcut for conflicts.
 
-The engine handles `WM_HOTKEY` and polls the configured keys while a tracked game has focus. Activation first requests `SetForegroundWindow`. If Windows rejects it, `SC_HOTKEY` asks the active game window to activate the next target through default window-message handling. The engine checks the resulting foreground window.
-
-`SetGameForegroundOnly(true)` uses key-state polling while a tracked game is active and leaves those shortcuts unregistered globally.
+The window hotkey method registers shortcuts on the game windows with `WM_SETHOTKEY`. For cycling it moves the binding after the main key is released. The attached input method watches Raw Input and temporarily attaches a worker thread to the foreground input queue for activation. Each method handles activation independently.

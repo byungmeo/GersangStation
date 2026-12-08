@@ -24,6 +24,28 @@
                 HorizontalAlignment="Stretch"
                 Spacing="16">
                 <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="개발자 도구" />
+                <toolkit:SettingsExpander Header="창 전환 방식" IsExpanded="True">
+                    <toolkit:SettingsExpander.Items>
+                        <toolkit:SettingsCard Header="1-key 모드 (순환 전환)">
+                            <ComboBox
+                                x:Name="CycleWindowSwitchMethodComboBox"
+                                AutomationProperties.Name="1-key 창 전환 방식"
+                                SelectionChanged="WindowSwitchMethod_SelectionChanged">
+                                <ComboBoxItem Content="WM_SETHOTKEY" />
+                                <ComboBoxItem Content="AttachThreadInput" />
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="3-key 모드 (개별 전환)">
+                            <ComboBox
+                                x:Name="DirectWindowSwitchMethodComboBox"
+                                AutomationProperties.Name="3-key 창 전환 방식"
+                                SelectionChanged="WindowSwitchMethod_SelectionChanged">
+                                <ComboBoxItem Content="WM_SETHOTKEY" />
+                                <ComboBoxItem Content="AttachThreadInput" />
+                            </ComboBox>
+                        </toolkit:SettingsCard>
+                    </toolkit:SettingsExpander.Items>
+                </toolkit:SettingsExpander>
                 <toolkit:SettingsCard
                     HorizontalContentAlignment="Stretch"
                     ContentAlignment="Vertical"
