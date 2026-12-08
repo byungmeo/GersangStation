@@ -9,7 +9,6 @@ namespace GersangStation.Services;
 internal sealed partial class BrowserSession
 {
     private const int MaxAccountPageRedirects = 3;
-    private static readonly TimeSpan AccountPageRedirectWait = TimeSpan.FromSeconds(1);
     private Uri? _accountNavigationTarget;
     private ulong? _accountNavigationId;
     private Func<Uri, bool>? _allowAccountRedirect;
@@ -42,12 +41,23 @@ internal sealed partial class BrowserSession
         if (!IsPreparingAccountSession || _accountNavigationTarget is not null)
             throw new InvalidOperationException("계정 전환 탐색을 시작할 수 없습니다.");
 
-        var completed = new TaskCompletionSource<CoreWebView2NavigationCompletedEventArgs>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+        bool isWebPage = target.Scheme is "http" or "https";
+        var documentReady = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ulong? errorPageNavigationId = null;
+
         void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args)
         {
-            if (args.NavigationId == _accountNavigationId && !args.IsErrorPage)
-                _accountPageMayRedirect = true;
+            if (args.NavigationId != _accountNavigationId)
+                return;
+
+            errorPageNavigationId = args.IsErrorPage ? args.NavigationId : null;
+            _accountPageMayRedirect = !args.IsErrorPage;
+        }
+
+        void OnDocumentReady(CoreWebView2 sender, CoreWebView2DOMContentLoadedEventArgs args)
+        {
+            if (isWebPage && args.NavigationId == _accountNavigationId && args.NavigationId != errorPageNavigationId)
+                documentReady.TrySetResult(args.NavigationId);
         }
 
         void OnCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
@@ -55,49 +65,44 @@ internal sealed partial class BrowserSession
             if (args.NavigationId != _accountNavigationId)
                 return;
 
-            if (args.IsSuccess && args.HttpStatusCode < 400 && !IsDocumentReady && _remainingAccountPageRedirects > 0)
+            if (!args.IsSuccess && args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
             {
-                // A page that immediately uses location.replace can complete before the
-                // follow-up NavigationStarting event and never raise DOMContentLoaded.
+                documentReady.TrySetException(new OperationCanceledException("계정 확인 페이지의 탐색이 중단되었습니다."));
+            }
+            else if (!args.IsSuccess || args.HttpStatusCode >= 400 || args.NavigationId == errorPageNavigationId)
+            {
+                documentReady.TrySetException(new InvalidOperationException(
+                    $"계정 확인 페이지를 불러오지 못했습니다. ({args.WebErrorStatus}, HTTP {args.HttpStatusCode})"));
+            }
+            else if (!isWebPage)
+            {
+                // Leave the previous document before changing its cookies and storage.
+                documentReady.TrySetResult(args.NavigationId);
+            }
+            else if (!IsDocumentReady)
+            {
+                // A provisional document can complete before its automatic redirect starts.
                 _accountPageMayRedirect = true;
-                _ = WaitForRedirectAsync(args);
             }
-            else
-            {
-                completed.TrySetResult(args);
-            }
-        }
-
-        async Task WaitForRedirectAsync(CoreWebView2NavigationCompletedEventArgs args)
-        {
-            await Task.Delay(AccountPageRedirectWait);
-            if (args.NavigationId == _accountNavigationId)
-                completed.TrySetResult(args);
         }
 
         _accountNavigationTarget = target;
         _allowAccountRedirect = allowRedirect;
-        _remainingAccountPageRedirects = target.Scheme is "http" or "https" ? MaxAccountPageRedirects : 0;
+        _remainingAccountPageRedirects = isWebPage ? MaxAccountPageRedirects : 0;
         core.ContentLoading += OnContentLoading;
+        core.DOMContentLoaded += OnDocumentReady;
         core.NavigationCompleted += OnCompleted;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (target.Scheme is "http" or "https")
+            if (isWebPage)
                 NavigateFresh(target);
             else
                 Navigate(target.AbsoluteUri);
 
-            var result = await completed.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+            ulong navigationId = await documentReady.Task.WaitAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!result.IsSuccess && result.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
-                throw new OperationCanceledException("계정 확인 페이지의 탐색이 중단되었습니다.");
-            if (!result.IsSuccess || result.HttpStatusCode >= 400)
-                throw new InvalidOperationException(
-                    $"계정 확인 페이지를 불러오지 못했습니다. ({result.WebErrorStatus}, HTTP {result.HttpStatusCode})");
-            if (!IsDocumentReady || !IsCurrentDocument(result.NavigationId))
-                Debug.WriteLine($"[BrowserSession] Account navigation: completed={result.NavigationId}, current={NavigationId}, DOM ready={IsDocumentReady}.");
-            EnsureCurrentDocument(result.NavigationId);
+            EnsureCurrentDocument(navigationId);
         }
         catch
         {
@@ -114,6 +119,7 @@ internal sealed partial class BrowserSession
         finally
         {
             core.ContentLoading -= OnContentLoading;
+            core.DOMContentLoaded -= OnDocumentReady;
             core.NavigationCompleted -= OnCompleted;
             _accountNavigationTarget = null;
             _accountNavigationId = null;
