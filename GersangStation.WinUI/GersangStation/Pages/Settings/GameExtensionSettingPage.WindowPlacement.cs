@@ -16,6 +16,7 @@ public sealed partial class GameExtensionSettingPage
 {
     private bool _updatingGameWindowPlacement;
     private bool _autoMoveClientsLoaded;
+    private bool _gameWindowPlacementLoadErrorPending;
     private GameWindowPlacementSettings? _gameWindowPlacementSettings;
     private GameWindowPlacementTip? _pendingGameWindowPlacementTip;
     private bool _closingGameWindowPlacementTip;
@@ -37,17 +38,25 @@ public sealed partial class GameExtensionSettingPage
             App.ExceptionHandler.RecordRecoverable(ex, "GameExtensionSettingPage.LoadGameWindowPlacement");
             ToggleSwitch_GameWindowPlacement.IsEnabled = false;
             SettingsExpander_GameWindowPlacement.IsExpanded = true;
-            Loaded += ShowGameWindowPlacementLoadError;
+            _gameWindowPlacementLoadErrorPending = true;
         }
     }
 
-    private void ShowGameWindowPlacementLoadError(object sender, RoutedEventArgs e)
+    private void QueueGameWindowPlacementLoadError()
     {
-        Loaded -= ShowGameWindowPlacementLoadError;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = SafeExecution.RunHandledAsync(
-            () => ShowGameWindowPlacementResult(ToggleSwitch_GameWindowPlacement, "창 위치 저장",
-                "저장된 창 위치 설정을 불러오지 못했습니다.", Symbol.Cancel),
-            "GameExtensionSettingPage.ShowGameWindowPlacementLoadError"));
+        if (!_gameWindowPlacementLoadErrorPending)
+            return;
+
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = SafeExecution.RunHandledAsync(() =>
+        {
+            if (!_gameWindowPlacementLoadErrorPending || !IsLoaded ||
+                SettingsExpander_GameWindowPlacement.Visibility != Visibility.Visible)
+                return;
+
+            _gameWindowPlacementLoadErrorPending = false;
+            ShowGameWindowPlacementResult(ToggleSwitch_GameWindowPlacement, "창 위치 저장",
+                "저장된 창 위치 설정을 불러오지 못했습니다.", Symbol.Cancel);
+        }, "GameExtensionSettingPage.ShowGameWindowPlacementLoadError"));
     }
 
     private void RefreshGameWindowPlacementControls(GameWindowPlacementSettings settings)

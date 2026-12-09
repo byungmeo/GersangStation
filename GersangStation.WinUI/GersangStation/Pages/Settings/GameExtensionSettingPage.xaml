@@ -53,6 +53,15 @@
                 HorizontalAlignment="Stretch"
                 Spacing="16">
                 <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="부가기능" />
+                <toolkit:Segmented
+                    AutomationProperties.Name="부가기능 선택"
+                    Loaded="GameExtensionSelector_Loaded"
+                    SelectionMode="Single"
+                    Style="{StaticResource DefaultSegmentedStyle}">
+                    <toolkit:SegmentedItem x:Name="MouseConfinementSection" Content="마우스 가두기" />
+                    <toolkit:SegmentedItem x:Name="WindowSwitchingSection" Content="창 전환" />
+                    <toolkit:SegmentedItem x:Name="GameWindowPlacementSection" Content="창 위치 저장" />
+                </toolkit:Segmented>
                 <toolkit:SettingsExpander x:Name="SettingsExpander_MouseConfinement" Header="마우스 가두기">
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
@@ -206,7 +215,10 @@
                         </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
-                <toolkit:SettingsExpander x:Name="SettingsExpander_WindowSwitching" Header="창 전환">
+                <toolkit:SettingsExpander
+                    x:Name="SettingsExpander_WindowSwitching"
+                    Header="창 전환"
+                    Visibility="Collapsed">
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
                             <TextBlock
@@ -301,7 +313,8 @@
                 </toolkit:SettingsExpander>
                 <toolkit:SettingsExpander
                     x:Name="SettingsExpander_GameWindowPlacement"
-                    Header="창 위치 저장">
+                    Header="창 위치 저장"
+                    Visibility="Collapsed">
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
                             <TextBlock

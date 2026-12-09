@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using Core;
 using Core.Models;
 using GersangStation.Diagnostics;
@@ -49,6 +50,41 @@ public sealed partial class GameExtensionSettingPage : Page
         RestoreConfinementOffsets(AppDataManager.MouseConfinementOffsetPreferences);
         InitializeGameWindowPlacement();
         _isInitializing = false;
+    }
+
+    private void GameExtensionSelector_Loaded(object sender, RoutedEventArgs e)
+    {
+        var selector = (Segmented)sender;
+        selector.Loaded -= GameExtensionSelector_Loaded;
+        // Segmented resets its selection when its template is first applied.
+        selector.ApplyTemplate();
+        selector.SelectedItem = MouseConfinementSection;
+        selector.SelectionChanged += GameExtensionSelector_SelectionChanged;
+    }
+
+    private void GameExtensionSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var selector = (Segmented)sender;
+        if (selector.SelectedItem is not SegmentedItem selectedSection)
+        {
+            selector.SelectedItem = e.RemovedItems.Count > 0 ? e.RemovedItems[0] : MouseConfinementSection;
+            return;
+        }
+
+        bool showWindowSwitching = selectedSection == WindowSwitchingSection;
+        bool showWindowPlacement = selectedSection == GameWindowPlacementSection;
+        if (!showWindowSwitching)
+            _captureCancellation?.Cancel();
+        if (!showWindowPlacement)
+            DismissGameWindowPlacementTip();
+
+        SettingsExpander_MouseConfinement.Visibility =
+            selectedSection == MouseConfinementSection ? Visibility.Visible : Visibility.Collapsed;
+        SettingsExpander_WindowSwitching.Visibility = showWindowSwitching ? Visibility.Visible : Visibility.Collapsed;
+        SettingsExpander_GameWindowPlacement.Visibility = showWindowPlacement ? Visibility.Visible : Visibility.Collapsed;
+
+        if (showWindowPlacement)
+            QueueGameWindowPlacementLoadError();
     }
 
     /// <summary>
