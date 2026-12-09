@@ -13,6 +13,7 @@ namespace GersangStation.Main.Setting;
 public sealed partial class GameExtensionSettingPage : Page
 {
     private bool _isInitializing;
+    private bool _mouseConfinementClientsLoaded;
     private bool _updatingWindowSwitchControls;
     private WindowSwitchSettings? _windowSwitchSettings;
     private CancellationTokenSource? _captureCancellation;
@@ -45,6 +46,7 @@ public sealed partial class GameExtensionSettingPage : Page
         SettingsExpander_MouseConfinement.IsExpanded = ToggleSwitch_MouseConfinement.IsOn;
         SettingsExpander_WindowSwitching.IsExpanded = ToggleSwitch_WindowSwitching.IsOn;
         RefreshWindowSwitchOptions();
+        RestoreConfinementOffsets(AppDataManager.MouseConfinementOffsetPreferences);
         InitializeGameWindowPlacement();
         _isInitializing = false;
     }
@@ -76,6 +78,49 @@ public sealed partial class GameExtensionSettingPage : Page
         if (isOn)
             SettingsExpander_WindowSwitching.IsExpanded = true;
         RefreshWindowSwitchOptions();
+    }
+
+    private void MouseConfinementClients_Loaded(object sender, RoutedEventArgs e)
+        => RestoreMouseConfinementClientSelection(AppDataManager.MouseConfinementClients);
+
+    private void RestoreMouseConfinementClientSelection(int clients)
+    {
+        _mouseConfinementClientsLoaded = false;
+        // Applying the Segmented template can reset its selection.
+        var segmented = Segmented_MouseConfinementClients;
+        segmented.ApplyTemplate();
+        segmented.SelectedItems.Clear();
+        for (int index = 0; index < segmented.Items.Count; index++)
+        {
+            if ((clients & (1 << index)) != 0)
+                segmented.SelectedItems.Add(segmented.Items[index]);
+        }
+        _mouseConfinementClientsLoaded = true;
+    }
+
+    private void MouseConfinementClients_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_mouseConfinementClientsLoaded || !App.IsRunningAsAdministrator)
+            return;
+
+        var segmented = Segmented_MouseConfinementClients;
+        int clients = 0;
+        for (int index = 0; index < segmented.Items.Count; index++)
+        {
+            if (segmented.SelectedItems.Contains(segmented.Items[index]))
+                clients |= 1 << index;
+        }
+
+        int previous = AppDataManager.MouseConfinementClients;
+        try
+        {
+            AppDataManager.MouseConfinementClients = clients;
+        }
+        catch (Exception ex)
+        {
+            RestoreMouseConfinementClientSelection(previous);
+            _ = App.ExceptionHandler.ShowRecoverableAsync(ex, "GameExtensionSettingPage.SaveMouseConfinementClients");
+        }
     }
 
     private void RefreshWindowSwitchOptions()

@@ -8,7 +8,9 @@ UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to 
 
 Create it on a thread with a Windows message loop, pass an asynchronous `IProgress<MouseConfinementDiagnostic>` (for example `Progress<T>`), then call `SetEnabled`. Start/stop, compatibility configuration, and disposal belong to that thread. `SetExternalSuspended` is thread-safe so a background game-window switcher can pause correction immediately.
 
-WinUI uses default options. WinForms calls `ConfigureCompatibility` for its optional Alt release and first-window restriction; `ResetFirstWindow` clears that selection. The first-window identity includes HWND and PID. Global toggle hotkey registration and persisted key syntax belong to the WinForms adapter; toggling uses the same shared `SetEnabled` API.
+WinUI applies the selected launch slots through `SetAllowedProcesses` on the owner thread. A null collection allows any game process, and an empty collection allows none. Changing the allowed processes invalidates the cached target. WinForms calls `ConfigureCompatibility` for its optional Alt release and first-window restriction; `ResetFirstWindow` clears that selection. The first-window identity includes HWND and PID. Global toggle hotkey registration and persisted key syntax belong to the WinForms adapter; toggling uses the same shared `SetEnabled` API.
+
+`SetOffsets` applies signed offsets to the four client edges in screen pixels and invalidates the cached target on the owner thread. Positive offsets move edges inward. Negative offsets move edges outward. The engine defaults to 2px per side and limits each setting to −10 through 10px. It limits insets on an axis if they would leave no valid cursor position. WinUI supplies saved offsets.
 
 ## Failure contract
 

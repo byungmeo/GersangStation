@@ -1,4 +1,5 @@
 using Core.Models;
+using GersangStation.Shared.Input;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -83,6 +84,8 @@ public static partial class AppDataManager
     private const string UseSymbol_SettingKey = "useSymbol";
     private const string DeveloperToolEnabled_SettingKey = "DeveloperToolEnabled";
     private const string MouseConfinementEnabled_SettingKey = "MouseConfinementEnabled";
+    private const string MouseConfinementClients_SettingKey = "MouseConfinementClients";
+    private const string MouseConfinementOffsets_SettingKey = "MouseConfinementOffsets";
     private const string WindowSwitchingEnabled_SettingKey = "WindowSwitchingEnabled";
     private const string WindowMinimizeBehavior_SettingKey = "WindowMinimizeBehavior";
     private const string WindowCloseBehavior_SettingKey = "WindowCloseBehavior";
@@ -183,6 +186,52 @@ public static partial class AppDataManager
                 MouseConfinementEnabledChanged?.Invoke(null, value);
         }
     }
+    public static int MouseConfinementClients
+    {
+        get => LoadLocalSetting(MouseConfinementClients_SettingKey, defaultValue: 0b111) & 0b111;
+        set
+        {
+            int clients = value & 0b111;
+            if (clients == MouseConfinementClients)
+                return;
+
+            SaveLocalSetting(MouseConfinementClients_SettingKey, clients);
+            MouseConfinementClientsChanged?.Invoke(null, clients);
+        }
+    }
+    public static MouseConfinementOffsets MouseConfinementOffsetPreferences
+    {
+        get
+        {
+            if (LoadLocalSetting<ApplicationDataCompositeValue?>(MouseConfinementOffsets_SettingKey, null) is not { } stored)
+                return MouseConfinementOffsets.Default;
+
+            int ReadOffset(string key) => stored.TryGetValue(key, out object? value) && value is int offset
+                ? offset : MouseConfinementOffsets.DefaultOffset;
+
+            return new MouseConfinementOffsets(
+                ReadOffset(nameof(MouseConfinementOffsets.Left)),
+                ReadOffset(nameof(MouseConfinementOffsets.Top)),
+                ReadOffset(nameof(MouseConfinementOffsets.Right)),
+                ReadOffset(nameof(MouseConfinementOffsets.Bottom))).Clamp();
+        }
+        set
+        {
+            MouseConfinementOffsets offsets = value.Clamp();
+            if (offsets == MouseConfinementOffsetPreferences)
+                return;
+
+            SaveLocalSetting(MouseConfinementOffsets_SettingKey, new ApplicationDataCompositeValue
+            {
+                [nameof(MouseConfinementOffsets.Left)] = offsets.Left,
+                [nameof(MouseConfinementOffsets.Top)] = offsets.Top,
+                [nameof(MouseConfinementOffsets.Right)] = offsets.Right,
+                [nameof(MouseConfinementOffsets.Bottom)] = offsets.Bottom
+            });
+            MouseConfinementOffsetsChanged?.Invoke(null, offsets);
+        }
+    }
+
     public static bool IsWindowSwitchingEnabled
     {
         get => LoadLocalSetting(WindowSwitchingEnabled_SettingKey, defaultValue: false);
@@ -255,6 +304,8 @@ public static partial class AppDataManager
 
     public static event EventHandler<bool>? DeveloperToolEnabledChanged;
     public static event EventHandler<bool>? MouseConfinementEnabledChanged;
+    public static event EventHandler<int>? MouseConfinementClientsChanged;
+    public static event EventHandler<MouseConfinementOffsets>? MouseConfinementOffsetsChanged;
     public static event EventHandler<bool>? WindowSwitchingEnabledChanged;
     public static event EventHandler<WindowMinimizeBehavior>? MinimizeBehaviorChanged;
     public static event EventHandler<WindowCloseBehavior>? CloseBehaviorChanged;

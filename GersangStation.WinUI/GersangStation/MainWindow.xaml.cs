@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window
     public GameLaunchCoordinator GameLaunchCoordinator { get; }
     internal BrowserSession BrowserSession { get; }
     public GameStarter GameStarter { get; } = new();
-    public ClipMouseService ClipMouseService { get; } = new(AppDataManager.IsMouseConfinementEnabled);
+    public ClipMouseService ClipMouseService { get; }
     public WindowSwitchService WindowSwitchService { get; }
 
     private readonly SystemTrayService _systemTrayService;
@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
         Root.Loaded += OnRootLoaded;
         Closed += OnClosed;
         AppWindow.Closing += OnAppWindowClosing;
+        ClipMouseService = new ClipMouseService(GameStarter, AppDataManager.IsMouseConfinementEnabled);
         AppDataManager.MouseConfinementEnabledChanged += OnMouseConfinementEnabledChanged;
         AppDataManager.WindowSwitchingEnabledChanged += OnWindowSwitchingEnabledChanged;
         WindowSwitchService = new WindowSwitchService(this, GameStarter, AppDataManager.IsWindowSwitchingEnabled);

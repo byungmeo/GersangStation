@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System;
 using System.Diagnostics;
@@ -13,7 +14,6 @@ namespace GersangStation.Shared.Input;
 public sealed class MouseConfinementService : IDisposable
 {
     private const string TargetProcessName = "Gersang";
-    private const int ClipInsetPixels = 2;
     private const int WhMouseLl = 14;
     private const int WmMouseMove = 0x0200;
     private const int WmLButtonDown = 0x0201;
@@ -31,6 +31,8 @@ public sealed class MouseConfinementService : IDisposable
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
     private bool _allowAltEscape = true;
     private bool _onlyFirstWindow;
+    private HashSet<int>? _allowedProcessIds;
+    private MouseConfinementOffsets _offsets = MouseConfinementOffsets.Default;
     private nint _firstWindow;
     private int _firstProcessId;
     private readonly object _syncRoot = new();
@@ -124,8 +126,12 @@ public sealed class MouseConfinementService : IDisposable
         try
         {
             int stateVersion;
+            MouseConfinementOffsets offsets;
             lock (_syncRoot)
+            {
                 stateVersion = _stateVersion;
+                offsets = _offsets;
+            }
 
             if (!IsMonitoringEnabled())
             {
@@ -140,7 +146,7 @@ public sealed class MouseConfinementService : IDisposable
             }
 
             nint foregroundWindow = GetForegroundWindow();
-            if (!TryGetClipTarget(foregroundWindow, out WindowClipTarget target))
+            if (!TryGetClipTarget(foregroundWindow, offsets, out WindowClipTarget target))
             {
                 ClearCachedTarget();
                 return;
@@ -181,7 +187,7 @@ public sealed class MouseConfinementService : IDisposable
     /// <summary>Returns the effective monitoring state, including background failure shutdown.</summary>
     public bool IsEnabled { get { lock (_syncRoot) return _isEnabled && !_isDisposed; } }
 
-    /// <summary>Configures legacy options; WinUI uses the defaults (Alt enabled, all foreground game windows).</summary>
+    /// <summary>Configures legacy options for Alt escape and first-window restriction.</summary>
     public void ConfigureCompatibility(bool allowAltEscape, bool onlyFirstWindow)
     {
         VerifyOwnerThread();
@@ -208,6 +214,38 @@ public sealed class MouseConfinementService : IDisposable
             ObjectDisposedException.ThrowIf(_isDisposed, this);
             _firstWindow = 0;
             _firstProcessId = 0;
+            ClearCachedTarget_NoLock();
+        }
+    }
+
+    /// <summary>Limits eligible windows to the supplied process IDs. Null allows any game process.</summary>
+    public void SetAllowedProcesses(IEnumerable<int>? processIds)
+    {
+        VerifyOwnerThread();
+        HashSet<int>? allowed = processIds is null ? null : new HashSet<int>(processIds);
+        lock (_syncRoot)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            if (allowed is null ? _allowedProcessIds is null : _allowedProcessIds?.SetEquals(allowed) == true)
+                return;
+
+            _allowedProcessIds = allowed;
+            ClearCachedTarget_NoLock();
+        }
+    }
+
+    /// <summary>Sets the four signed offsets and invalidates observations made with the previous bounds.</summary>
+    public void SetOffsets(MouseConfinementOffsets offsets)
+    {
+        VerifyOwnerThread();
+        offsets = offsets.Clamp();
+        lock (_syncRoot)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            if (_offsets == offsets)
+                return;
+
+            _offsets = offsets;
             ClearCachedTarget_NoLock();
         }
     }
@@ -404,6 +442,13 @@ public sealed class MouseConfinementService : IDisposable
             if (!_isEnabled || _isDisposed || _isExternallySuspended ||
                 stateVersion != _stateVersion || GetForegroundWindow() != target.WindowHandle)
                 return false;
+
+            if (_allowedProcessIds is not null && !_allowedProcessIds.Contains(target.ProcessId))
+            {
+                if (_hasCachedTarget)
+                    ClearCachedTarget_NoLock();
+                return false;
+            }
 
             if (_onlyFirstWindow)
             {
@@ -641,7 +686,8 @@ public sealed class MouseConfinementService : IDisposable
         return correctedPosition.X != cursorPosition.X || correctedPosition.Y != cursorPosition.Y;
     }
 
-    private static bool TryGetClipTarget(nint windowHandle, out WindowClipTarget target)
+    private static bool TryGetClipTarget(
+        nint windowHandle, MouseConfinementOffsets offsets, out WindowClipTarget target)
     {
         target = default;
 
@@ -655,6 +701,7 @@ public sealed class MouseConfinementService : IDisposable
         if (!TryGetClientBounds(windowHandle, out NativeRect bounds))
             return false;
 
+        bounds.ApplyOffsets(offsets);
         target = new WindowClipTarget(windowHandle, processId, bounds);
         return true;
     }
@@ -712,7 +759,6 @@ public sealed class MouseConfinementService : IDisposable
                 _ = SetThreadDpiAwarenessContext(previousContext);
         }
 
-        bounds.Inset(ClipInsetPixels);
         return !bounds.IsEmpty;
     }
 
@@ -785,18 +831,25 @@ public sealed class MouseConfinementService : IDisposable
             => point.X >= Left && point.X < Right &&
                point.Y >= Top && point.Y < Bottom;
 
-        public void Inset(int pixels)
+        public void ApplyOffsets(MouseConfinementOffsets offsets)
         {
-            if (pixels <= 0)
-                return;
+            OffsetAxis(ref Left, ref Right, offsets.Left, offsets.Right);
+            OffsetAxis(ref Top, ref Bottom, offsets.Top, offsets.Bottom);
+        }
 
-            int insetX = Math.Min(pixels, Math.Max(0, (Right - Left - 1) / 2));
-            int insetY = Math.Min(pixels, Math.Max(0, (Bottom - Top - 1) / 2));
+        private static void OffsetAxis(ref int start, ref int end, int startOffset, int endOffset)
+        {
+            int size = end - start;
+            if (startOffset + endOffset >= size)
+            {
+                // Preserve a non-empty range and the symmetric behavior used by the default offsets.
+                int maxInset = (size - 1) / 2;
+                startOffset = Math.Min(startOffset, maxInset);
+                endOffset = Math.Min(endOffset, maxInset);
+            }
 
-            Left += insetX;
-            Top += insetY;
-            Right -= insetX;
-            Bottom -= insetY;
+            start += startOffset;
+            end -= endOffset;
         }
     }
 

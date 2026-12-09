@@ -14,6 +14,31 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ConfinementOffsetArrowBrush" Color="#175DAD" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ConfinementOffsetArrowBrush" Color="#75B9FF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="ConfinementOffsetArrowBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <Style x:Key="ConfinementOffsetSliderStyle" TargetType="Slider">
+                <Setter Property="Minimum" Value="-10" />
+                <Setter Property="Maximum" Value="10" />
+                <Setter Property="StepFrequency" Value="1" />
+                <Setter Property="SmallChange" Value="1" />
+                <Setter Property="LargeChange" Value="1" />
+                <Setter Property="IsThumbToolTipEnabled" Value="False" />
+            </Style>
+            <Style x:Key="ConfinementOffsetValueStyle" TargetType="TextBlock">
+                <Setter Property="Width" Value="52" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextAlignment" Value="Center" />
+            </Style>
             <x:String x:Key="RecoverGameWindowToolTip">거상스테이션 위치로 이동하고 저장 좌표를 (0, 0)으로 초기화합니다.</x:String>
         </ResourceDictionary>
     </Page.Resources>
@@ -62,6 +87,123 @@
                             Description="현재 단축키는 Alt 고정입니다. Alt를 누르는 동안 마우스 가두기가 일시적으로 해제됩니다."
                             Header="마우스 탈출 단축키"
                             IsEnabled="{x:Bind ToggleSwitch_MouseConfinement.IsOn, Mode=OneWay}" />
+                        <toolkit:SettingsCard
+                            Description="선택한 클라이언트에만 마우스 가두기를 적용합니다."
+                            Header="적용 클라이언트"
+                            IsEnabled="{x:Bind ToggleSwitch_MouseConfinement.IsOn, Mode=OneWay}">
+                            <toolkit:Segmented
+                                x:Name="Segmented_MouseConfinementClients"
+                                AutomationProperties.Name="마우스 가두기 적용 클라이언트"
+                                Loaded="MouseConfinementClients_Loaded"
+                                SelectionChanged="MouseConfinementClients_SelectionChanged"
+                                SelectionMode="Multiple"
+                                Style="{StaticResource DefaultSegmentedStyle}">
+                                <toolkit:SegmentedItem AutomationProperties.Name="1번 클라이언트 마우스 가두기" Content="1" />
+                                <toolkit:SegmentedItem AutomationProperties.Name="2번 클라이언트 마우스 가두기" Content="2" />
+                                <toolkit:SegmentedItem AutomationProperties.Name="3번 클라이언트 마우스 가두기" Content="3" />
+                            </toolkit:Segmented>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            ContentAlignment="Vertical"
+                            Description="마우스가 게임 창을 빠져나가거나 너무 좁게 가둔다면 조절하세요. (4방향 -2px이 기본권장값입니다)"
+                            Header="가두기 영역 조정"
+                            HorizontalContentAlignment="Stretch"
+                            IsEnabled="{x:Bind ToggleSwitch_MouseConfinement.IsOn, Mode=OneWay}">
+                            <Grid MaxWidth="340" ColumnSpacing="6" RowSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="144" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock x:Name="TopConfinementOffsetLabel" Style="{StaticResource ConfinementOffsetValueStyle}" />
+                                    <Slider
+                                        x:Name="TopConfinementOffsetSlider"
+                                        AutomationProperties.Name="가두기 위쪽 오프셋"
+                                        Style="{StaticResource ConfinementOffsetSliderStyle}"
+                                        ValueChanged="ConfinementOffset_ValueChanged" />
+                                </StackPanel>
+                                <TextBlock
+                                    x:Name="LeftConfinementOffsetLabel"
+                                    Grid.Row="1"
+                                    Style="{StaticResource ConfinementOffsetValueStyle}"
+                                    TextAlignment="Right" />
+                                <Slider
+                                    x:Name="LeftConfinementOffsetSlider"
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    AutomationProperties.Name="가두기 왼쪽 오프셋"
+                                    Orientation="Vertical"
+                                    Style="{StaticResource ConfinementOffsetSliderStyle}"
+                                    ValueChanged="ConfinementOffset_ValueChanged" />
+                                <Canvas
+                                    x:Name="ConfinementOffsetPreview"
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    IsHitTestVisible="False"
+                                    SizeChanged="ConfinementOffsetPreview_SizeChanged">
+                                    <Rectangle
+                                        x:Name="ConfinementClientOutline"
+                                        RadiusX="2"
+                                        RadiusY="2"
+                                        Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                                        StrokeThickness="2" />
+                                    <Rectangle
+                                        x:Name="ConfinementBoundsOutline"
+                                        Stroke="{ThemeResource SystemFillColorCriticalBrush}"
+                                        StrokeThickness="2" />
+                                    <Path
+                                        x:Name="ConfinementOffsetArrows"
+                                        Stroke="{ThemeResource ConfinementOffsetArrowBrush}"
+                                    StrokeThickness="1" />
+                                </Canvas>
+                                <Slider
+                                    x:Name="RightConfinementOffsetSlider"
+                                    Grid.Row="1"
+                                    Grid.Column="3"
+                                    AutomationProperties.Name="가두기 오른쪽 오프셋"
+                                    Orientation="Vertical"
+                                    Style="{StaticResource ConfinementOffsetSliderStyle}"
+                                    ValueChanged="ConfinementOffset_ValueChanged" />
+                                <TextBlock
+                                    x:Name="RightConfinementOffsetLabel"
+                                    Grid.Row="1"
+                                    Grid.Column="4"
+                                    Style="{StaticResource ConfinementOffsetValueStyle}"
+                                    TextAlignment="Left" />
+                                <StackPanel Grid.Row="2" Grid.Column="2">
+                                    <Slider
+                                        x:Name="BottomConfinementOffsetSlider"
+                                        AutomationProperties.Name="가두기 아래쪽 오프셋"
+                                        Style="{StaticResource ConfinementOffsetSliderStyle}"
+                                        ValueChanged="ConfinementOffset_ValueChanged" />
+                                    <TextBlock x:Name="BottomConfinementOffsetLabel" Style="{StaticResource ConfinementOffsetValueStyle}" />
+                                </StackPanel>
+                                <StackPanel
+                                    Grid.Row="2"
+                                    Grid.Column="3"
+                                    Grid.ColumnSpan="2"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom"
+                                    Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Rectangle Width="12" Height="9" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="2" />
+                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Text="게임 창 영역" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Rectangle Width="12" Height="9" Stroke="{ThemeResource SystemFillColorCriticalBrush}" StrokeThickness="2" />
+                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Text="가두기 영역" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
                 <toolkit:SettingsExpander x:Name="SettingsExpander_WindowSwitching" Header="창 전환">
