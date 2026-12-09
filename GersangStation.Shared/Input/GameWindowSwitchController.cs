@@ -16,7 +16,8 @@ public sealed class GameWindowSwitchController : IDisposable
     private WindowSwitchClient[] _clients = [];
     private GameWindowSwitchTarget[] _targets = [];
     private GameWindowSwitchMethod _method;
-    private bool _enabled, _gameOnly, _suspended, _probeRegistered;
+    private bool _enabled, _gameOnly, _suspended, _probeRegistered, _excludeMinimized;
+    private int _excludedClientsMask;
     private long _nextScan, _nextNativeUpdate;
     private int? _currentSlot;
     private nint _foreground;
@@ -34,13 +35,17 @@ public sealed class GameWindowSwitchController : IDisposable
 
     public bool IsHostForeground => _host == GameWindowSwitchNative.GetForegroundWindow();
 
-    public void Configure(GameWindowSwitchMethod method, bool gameOnly, IReadOnlyList<WindowSwitchBinding> bindings)
+    public void Configure(GameWindowSwitchMethod method, bool gameOnly, IReadOnlyList<WindowSwitchBinding> bindings,
+        bool excludeMinimized = false, int excludedClientsMask = 0)
     {
-        if (_method == method && _gameOnly == gameOnly && _bindings.SequenceEqual(bindings))
+        if (_method == method && _gameOnly == gameOnly && _bindings.SequenceEqual(bindings) &&
+            _excludeMinimized == excludeMinimized && _excludedClientsMask == excludedClientsMask)
             return;
         _method = method;
         _gameOnly = gameOnly;
         _bindings = bindings;
+        _excludeMinimized = excludeMinimized;
+        _excludedClientsMask = excludedClientsMask;
         Reset();
     }
 
@@ -134,13 +139,14 @@ public sealed class GameWindowSwitchController : IDisposable
             if (_bindings.Count == 1 && _bindings[0].ClientIndex == null)
             {
                 WindowSwitchHotkey hotkey = _bindings[0].Hotkey;
-                GameWindowSwitchTarget? target = SelectTarget(null);
+                GameWindowSwitchTarget? target = SelectCycleTarget(foregroundSlot);
                 // Holding a key across the focus change should not activate a second slot.
                 if (_configurationVersion == _nativeConfigurationVersion && WindowSwitchHotkey.IsKeyDown(hotkey.Key))
                 {
                     if (_nativeTargetSlot != target?.Slot)
                         _nextNativeUpdate = now + 15;
-                    target = _nativeTargetSlot is int currentTarget ? SelectTarget(currentTarget) : null;
+                    target = _nativeTargetSlot is int slot && FindTarget(slot) is { } bound && IsCycleCandidate(bound)
+                        ? bound : null;
                 }
 
                 _nativeTargetSlot = target?.Slot;
@@ -150,7 +156,7 @@ public sealed class GameWindowSwitchController : IDisposable
             else
             {
                 foreach (WindowSwitchBinding binding in _bindings)
-                    if (SelectTarget(binding.ClientIndex) is { } target)
+                    if (binding.ClientIndex is int slot && FindTarget(slot) is { } target)
                         _desired.Add(target, GameWindowSwitchNative.Encode(binding.Hotkey));
             }
         }
@@ -176,23 +182,34 @@ public sealed class GameWindowSwitchController : IDisposable
         return null;
     }
 
-    private GameWindowSwitchTarget? SelectTarget(int? slot)
+    private GameWindowSwitchTarget? FindTarget(int slot)
     {
-        if (slot.HasValue)
-        {
-            foreach (var target in _targets)
-                if (target.Slot == slot)
-                    return target;
-            return null;
-        }
-
-        if (_targets.Length < 2)
-            return null;
         foreach (var target in _targets)
+            if (target.Slot == slot)
+                return target;
+        return null;
+    }
+
+    private GameWindowSwitchTarget? SelectCycleTarget(int? foregroundSlot)
+    {
+        if (_targets.Length < 2 && _excludedClientsMask == 0)
+            return null;
+
+        GameWindowSwitchTarget? first = null;
+        foreach (var target in _targets)
+        {
+            if (target.Slot == foregroundSlot || !IsCycleCandidate(target))
+                continue;
+            first ??= target;
             if (!_currentSlot.HasValue || target.Slot > _currentSlot.Value)
                 return target;
-        return _targets[0];
+        }
+        return first;
     }
+
+    private bool IsCycleCandidate(GameWindowSwitchTarget target) =>
+        (_excludedClientsMask & (1 << target.Slot)) == 0 &&
+        (!_excludeMinimized || !GameWindow.IsIconic(target.Window));
 
     private void OnRawHotkey(WindowSwitchHotkey hotkey)
     {
@@ -206,12 +223,15 @@ public sealed class GameWindowSwitchController : IDisposable
         _currentSlot = sourceSlot ?? _currentSlot;
         foreach (var binding in _bindings)
         {
-            if (binding.Hotkey == hotkey && SelectTarget(binding.ClientIndex) is { } target &&
-                sourceSlot != target.Slot && foreground != target.Window)
+            if (binding.Hotkey != hotkey)
+                continue;
+
+            var selected = binding.ClientIndex is int slot ? FindTarget(slot) : SelectCycleTarget(sourceSlot);
+            if (selected is { } target && sourceSlot != target.Slot && foreground != target.Window)
             {
                 _attached.Activate(foreground, target, _requests.Token);
-                return;
             }
+            return;
         }
     }
 

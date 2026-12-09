@@ -61,10 +61,34 @@ public static partial class AppDataManager
                 gameForegroundOnly = enabled;
             }
 
+            bool excludeMinimized = false;
+            if (values.TryGetValue(nameof(WindowSwitchSettings.ExcludeMinimized), out object? minimized))
+            {
+                if (minimized is not bool exclude)
+                    throw new InvalidDataException("저장된 최소화 창 제외 설정 형식이 올바르지 않습니다.");
+                excludeMinimized = exclude;
+            }
+
+            int excludedClientsMask = 0;
+            if (values.TryGetValue(nameof(WindowSwitchSettings.ExcludedClientsMask), out object? excludedClients))
+            {
+                if (excludedClients is not int mask || !WindowSwitchSettings.IsValidExcludedClientsMask(mask))
+                    throw new InvalidDataException("저장된 창 전환 제외 클라이언트 설정 형식이 올바르지 않습니다.");
+                excludedClientsMask = mask;
+            }
+            else if (values.TryGetValue("ExcludedClientIndex", out object? excludedClient))
+            {
+                if (excludedClient is not int slot || slot is < 0 or > 2)
+                    throw new InvalidDataException("저장된 창 전환 제외 클라이언트 설정 형식이 올바르지 않습니다.");
+                excludedClientsMask = 1 << slot;
+            }
+
             WindowSwitchSettings settings = new((WindowSwitchMode)mode,
                 UnpackHotkey(cycle), UnpackHotkey(client1), UnpackHotkey(client2), UnpackHotkey(client3))
             {
-                GameForegroundOnly = gameForegroundOnly
+                GameForegroundOnly = gameForegroundOnly,
+                ExcludeMinimized = excludeMinimized,
+                ExcludedClientsMask = excludedClientsMask
             };
             if (!settings.IsValid())
                 throw new InvalidDataException("저장된 창 전환 설정에 사용할 수 없는 단축키나 모드가 있습니다.");
@@ -77,15 +101,18 @@ public static partial class AppDataManager
             if (!value.IsValid())
                 throw new ArgumentException("창 전환 설정에 사용할 수 없는 단축키나 모드가 있습니다.", nameof(value));
 
-            SaveLocalSetting(WindowSwitchPreferencesSettingKey, new ApplicationDataCompositeValue
+            var values = new ApplicationDataCompositeValue
             {
                 [nameof(WindowSwitchSettings.Mode)] = (int)value.Mode,
                 [nameof(WindowSwitchSettings.CycleHotkey)] = PackHotkey(value.CycleHotkey),
                 [nameof(WindowSwitchSettings.Client1Hotkey)] = PackHotkey(value.Client1Hotkey),
                 [nameof(WindowSwitchSettings.Client2Hotkey)] = PackHotkey(value.Client2Hotkey),
                 [nameof(WindowSwitchSettings.Client3Hotkey)] = PackHotkey(value.Client3Hotkey),
-                [nameof(WindowSwitchSettings.GameForegroundOnly)] = value.GameForegroundOnly
-            });
+                [nameof(WindowSwitchSettings.GameForegroundOnly)] = value.GameForegroundOnly,
+                [nameof(WindowSwitchSettings.ExcludeMinimized)] = value.ExcludeMinimized,
+                [nameof(WindowSwitchSettings.ExcludedClientsMask)] = value.ExcludedClientsMask
+            };
+            SaveLocalSetting(WindowSwitchPreferencesSettingKey, values);
             WindowSwitchPreferencesChanged?.Invoke(null, value);
         }
     }

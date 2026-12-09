@@ -16,6 +16,8 @@ public sealed record WindowSwitchSettings(
     WindowSwitchHotkey Client3Hotkey)
 {
     public bool GameForegroundOnly { get; init; }
+    public bool ExcludeMinimized { get; init; }
+    public int ExcludedClientsMask { get; init; }
 
     public static WindowSwitchSettings Default { get; } = new(
         WindowSwitchMode.Cycle,
@@ -24,8 +26,11 @@ public sealed record WindowSwitchSettings(
         new(WindowSwitchModifiers.Alt, '4'),
         new(WindowSwitchModifiers.Alt, '5'));
 
+    public static bool IsValidExcludedClientsMask(int mask) => mask is >= 0 and < 0b111;
+
     public bool IsValid() =>
         Mode is WindowSwitchMode.Cycle or WindowSwitchMode.Direct &&
+        IsValidExcludedClientsMask(ExcludedClientsMask) &&
         CycleHotkey.IsValid && Client1Hotkey.IsValid && Client2Hotkey.IsValid && Client3Hotkey.IsValid &&
         Client1Hotkey != Client2Hotkey && Client1Hotkey != Client3Hotkey && Client2Hotkey != Client3Hotkey;
 

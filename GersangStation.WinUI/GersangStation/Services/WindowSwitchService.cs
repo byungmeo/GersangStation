@@ -119,7 +119,8 @@ public sealed class WindowSwitchService : IDisposable
 
     private void ApplyPreferences(WindowSwitchSettings preferences)
     {
-        _engine.Configure(AppDataManager.GetWindowSwitchMethod(preferences.Mode), preferences.GameForegroundOnly, preferences.GetBindings());
+        _engine.Configure(AppDataManager.GetWindowSwitchMethod(preferences.Mode), preferences.GameForegroundOnly,
+            preferences.GetBindings(), preferences.ExcludeMinimized, preferences.ExcludedClientsMask);
         RefreshClients();
     }
 

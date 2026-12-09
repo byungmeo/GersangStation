@@ -65,9 +65,7 @@
                 <toolkit:SettingsExpander x:Name="SettingsExpander_MouseConfinement" Header="마우스 가두기">
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
-                            <TextBlock
-                                Text="윈도우 디스플레이 설정이 고배율(125%, 150% 등)인 경우 게임 밖으로 마우스가 벗어나지 않도록 개선합니다."
-                                TextWrapping="WrapWholeWords" />
+                            <TextBlock Text="윈도우 디스플레이 설정이 고배율(125%, 150% 등)인 경우 게임 밖으로 마우스가 벗어나지 않도록 개선합니다." TextWrapping="WrapWholeWords" />
                             <StackPanel
                                 x:Name="Panel_ClipMouseAdminWarning"
                                 Spacing="4"
@@ -113,12 +111,15 @@
                             </toolkit:Segmented>
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
+                            HorizontalContentAlignment="Stretch"
                             ContentAlignment="Vertical"
                             Description="마우스가 게임 창을 빠져나가거나 너무 좁게 가둔다면 조절하세요. (4방향 -2px이 기본권장값입니다)"
                             Header="가두기 영역 조정"
-                            HorizontalContentAlignment="Stretch"
                             IsEnabled="{x:Bind ToggleSwitch_MouseConfinement.IsOn, Mode=OneWay}">
-                            <Grid MaxWidth="340" ColumnSpacing="6" RowSpacing="4">
+                            <Grid
+                                MaxWidth="340"
+                                ColumnSpacing="6"
+                                RowSpacing="4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
@@ -171,7 +172,7 @@
                                     <Path
                                         x:Name="ConfinementOffsetArrows"
                                         Stroke="{ThemeResource ConfinementOffsetArrowBrush}"
-                                    StrokeThickness="1" />
+                                        StrokeThickness="1" />
                                 </Canvas>
                                 <Slider
                                     x:Name="RightConfinementOffsetSlider"
@@ -203,11 +204,19 @@
                                     VerticalAlignment="Bottom"
                                     Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <Rectangle Width="12" Height="9" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="2" />
+                                        <Rectangle
+                                            Width="12"
+                                            Height="9"
+                                            Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                                            StrokeThickness="2" />
                                         <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Text="게임 창 영역" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <Rectangle Width="12" Height="9" Stroke="{ThemeResource SystemFillColorCriticalBrush}" StrokeThickness="2" />
+                                        <Rectangle
+                                            Width="12"
+                                            Height="9"
+                                            Stroke="{ThemeResource SystemFillColorCriticalBrush}"
+                                            StrokeThickness="2" />
                                         <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Text="가두기 영역" />
                                     </StackPanel>
                                 </StackPanel>
@@ -221,9 +230,7 @@
                     Visibility="Collapsed">
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
-                            <TextBlock
-                                Text="설정한 단축키로 게임 창을 전환합니다."
-                                TextWrapping="WrapWholeWords" />
+                            <TextBlock Text="설정한 단축키로 게임 창을 전환합니다." TextWrapping="WrapWholeWords" />
                             <StackPanel
                                 x:Name="Panel_WindowSwitchAdminWarning"
                                 Spacing="4"
@@ -279,21 +286,30 @@
                                 Click="ChangeHotkey_Click"
                                 Content="변경" />
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard x:Name="Card_Client1Hotkey" Header="창 전환 단축키 · 1번 클라이언트" Visibility="Collapsed">
+                        <toolkit:SettingsCard
+                            x:Name="Card_Client1Hotkey"
+                            Header="창 전환 단축키 · 1번 클라이언트"
+                            Visibility="Collapsed">
                             <Button
                                 AutomationProperties.Name="1번 클라이언트 단축키 변경"
                                 Click="ChangeHotkey_Click"
                                 Content="변경"
                                 Tag="0" />
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard x:Name="Card_Client2Hotkey" Header="창 전환 단축키 · 2번 클라이언트" Visibility="Collapsed">
+                        <toolkit:SettingsCard
+                            x:Name="Card_Client2Hotkey"
+                            Header="창 전환 단축키 · 2번 클라이언트"
+                            Visibility="Collapsed">
                             <Button
                                 AutomationProperties.Name="2번 클라이언트 단축키 변경"
                                 Click="ChangeHotkey_Click"
                                 Content="변경"
                                 Tag="1" />
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard x:Name="Card_Client3Hotkey" Header="창 전환 단축키 · 3번 클라이언트" Visibility="Collapsed">
+                        <toolkit:SettingsCard
+                            x:Name="Card_Client3Hotkey"
+                            Header="창 전환 단축키 · 3번 클라이언트"
+                            Visibility="Collapsed">
                             <Button
                                 AutomationProperties.Name="3번 클라이언트 단축키 변경"
                                 Click="ChangeHotkey_Click"
@@ -309,6 +325,33 @@
                                 </StackPanel>
                             </toolkit:SettingsCard.Description>
                         </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="Card_ExcludeMinimized"
+                            Description="최소화된(숨긴) 게임 창은 창 전환 대상에서 제외합니다."
+                            Header="최소화된 게임 창 제외">
+                            <ToggleSwitch
+                                x:Name="ToggleSwitch_ExcludeMinimized"
+                                AutomationProperties.Name="최소화된 게임 창 제외"
+                                OffContent="비활성화"
+                                OnContent="활성화"
+                                Toggled="ToggleSwitch_ExcludeMinimized_Toggled" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Name="Card_ExcludedClient"
+                            Description="특정 클라이언트를 창 전환 대상에서 제외합니다. (0 ~ 2개 설정 가능)"
+                            Header="창 전환 제외 클라이언트">
+                            <toolkit:Segmented
+                                x:Name="Segmented_ExcludedClient"
+                                AutomationProperties.Name="창 전환 제외 클라이언트"
+                                Loaded="ExcludedClient_Loaded"
+                                SelectionChanged="ExcludedClient_SelectionChanged"
+                                SelectionMode="Multiple"
+                                Style="{StaticResource DefaultSegmentedStyle}">
+                                <toolkit:SegmentedItem AutomationProperties.Name="1번 클라이언트 창 전환 제외" Content="1" />
+                                <toolkit:SegmentedItem AutomationProperties.Name="2번 클라이언트 창 전환 제외" Content="2" />
+                                <toolkit:SegmentedItem AutomationProperties.Name="3번 클라이언트 창 전환 제외" Content="3" />
+                            </toolkit:Segmented>
+                        </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>
                 </toolkit:SettingsExpander>
                 <toolkit:SettingsExpander
@@ -317,9 +360,7 @@
                     Visibility="Collapsed">
                     <toolkit:SettingsExpander.Description>
                         <StackPanel Spacing="4">
-                            <TextBlock
-                                Text="게임 창의 위치를 저장하고 저장한 위치로 이동합니다."
-                                TextWrapping="WrapWholeWords" />
+                            <TextBlock Text="게임 창의 위치를 저장하고 저장한 위치로 이동합니다." TextWrapping="WrapWholeWords" />
                             <StackPanel
                                 x:Name="Panel_GameWindowPlacementAdminWarning"
                                 Spacing="4"
@@ -356,9 +397,18 @@
                                     SelectionChanged="AutoMoveClients_SelectionChanged"
                                     SelectionMode="Multiple"
                                     Style="{StaticResource DefaultSegmentedStyle}">
-                                    <toolkit:SegmentedItem x:Name="AutoMoveClient1" AutomationProperties.Name="1번 클라이언트 자동 이동" Content="1" />
-                                    <toolkit:SegmentedItem x:Name="AutoMoveClient2" AutomationProperties.Name="2번 클라이언트 자동 이동" Content="2" />
-                                    <toolkit:SegmentedItem x:Name="AutoMoveClient3" AutomationProperties.Name="3번 클라이언트 자동 이동" Content="3" />
+                                    <toolkit:SegmentedItem
+                                        x:Name="AutoMoveClient1"
+                                        AutomationProperties.Name="1번 클라이언트 자동 이동"
+                                        Content="1" />
+                                    <toolkit:SegmentedItem
+                                        x:Name="AutoMoveClient2"
+                                        AutomationProperties.Name="2번 클라이언트 자동 이동"
+                                        Content="2" />
+                                    <toolkit:SegmentedItem
+                                        x:Name="AutoMoveClient3"
+                                        AutomationProperties.Name="3번 클라이언트 자동 이동"
+                                        Content="3" />
                                 </toolkit:Segmented>
                                 <ToggleSwitch
                                     x:Name="ToggleSwitch_MoveGameWindowOnLaunch"
@@ -368,25 +418,73 @@
                                     Toggled="GameWindowPlacementOption_Changed" />
                             </StackPanel>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard x:Name="Card_Client1Placement" Header="1번 클라이언트" IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
+                        <toolkit:SettingsCard
+                            x:Name="Card_Client1Placement"
+                            Header="1번 클라이언트"
+                            IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button AutomationProperties.Name="1번 클라이언트 위치 저장" Click="SaveClientWindow_Click" Content="저장" Tag="0" />
-                                <Button AutomationProperties.Name="1번 클라이언트 창 이동" Click="MoveClientWindow_Click" Content="이동" Tag="0" />
-                                <Button AutomationProperties.Name="1번 클라이언트 위치 복구" Click="RecoverClientWindow_Click" Content="위치 복구" Tag="0" ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
+                                <Button
+                                    AutomationProperties.Name="1번 클라이언트 위치 저장"
+                                    Click="SaveClientWindow_Click"
+                                    Content="저장"
+                                    Tag="0" />
+                                <Button
+                                    AutomationProperties.Name="1번 클라이언트 창 이동"
+                                    Click="MoveClientWindow_Click"
+                                    Content="이동"
+                                    Tag="0" />
+                                <Button
+                                    AutomationProperties.Name="1번 클라이언트 위치 복구"
+                                    Click="RecoverClientWindow_Click"
+                                    Content="위치 복구"
+                                    Tag="0"
+                                    ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
                             </StackPanel>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard x:Name="Card_Client2Placement" Header="2번 클라이언트" IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
+                        <toolkit:SettingsCard
+                            x:Name="Card_Client2Placement"
+                            Header="2번 클라이언트"
+                            IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button AutomationProperties.Name="2번 클라이언트 위치 저장" Click="SaveClientWindow_Click" Content="저장" Tag="1" />
-                                <Button AutomationProperties.Name="2번 클라이언트 창 이동" Click="MoveClientWindow_Click" Content="이동" Tag="1" />
-                                <Button AutomationProperties.Name="2번 클라이언트 위치 복구" Click="RecoverClientWindow_Click" Content="위치 복구" Tag="1" ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
+                                <Button
+                                    AutomationProperties.Name="2번 클라이언트 위치 저장"
+                                    Click="SaveClientWindow_Click"
+                                    Content="저장"
+                                    Tag="1" />
+                                <Button
+                                    AutomationProperties.Name="2번 클라이언트 창 이동"
+                                    Click="MoveClientWindow_Click"
+                                    Content="이동"
+                                    Tag="1" />
+                                <Button
+                                    AutomationProperties.Name="2번 클라이언트 위치 복구"
+                                    Click="RecoverClientWindow_Click"
+                                    Content="위치 복구"
+                                    Tag="1"
+                                    ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
                             </StackPanel>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard x:Name="Card_Client3Placement" Header="3번 클라이언트" IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
+                        <toolkit:SettingsCard
+                            x:Name="Card_Client3Placement"
+                            Header="3번 클라이언트"
+                            IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button AutomationProperties.Name="3번 클라이언트 위치 저장" Click="SaveClientWindow_Click" Content="저장" Tag="2" />
-                                <Button AutomationProperties.Name="3번 클라이언트 창 이동" Click="MoveClientWindow_Click" Content="이동" Tag="2" />
-                                <Button AutomationProperties.Name="3번 클라이언트 위치 복구" Click="RecoverClientWindow_Click" Content="위치 복구" Tag="2" ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
+                                <Button
+                                    AutomationProperties.Name="3번 클라이언트 위치 저장"
+                                    Click="SaveClientWindow_Click"
+                                    Content="저장"
+                                    Tag="2" />
+                                <Button
+                                    AutomationProperties.Name="3번 클라이언트 창 이동"
+                                    Click="MoveClientWindow_Click"
+                                    Content="이동"
+                                    Tag="2" />
+                                <Button
+                                    AutomationProperties.Name="3번 클라이언트 위치 복구"
+                                    Click="RecoverClientWindow_Click"
+                                    Content="위치 복구"
+                                    Tag="2"
+                                    ToolTipService.ToolTip="{StaticResource RecoverGameWindowToolTip}" />
                             </StackPanel>
                         </toolkit:SettingsCard>
                     </toolkit:SettingsExpander.Items>

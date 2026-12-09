@@ -5,6 +5,7 @@ using GersangStation.Diagnostics;
 using GersangStation.Shared.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using System;
 using System.Threading;
 using WindowSwitchService = GersangStation.Services.WindowSwitchService;
@@ -15,6 +16,7 @@ public sealed partial class GameExtensionSettingPage : Page
 {
     private bool _isInitializing;
     private bool _mouseConfinementClientsLoaded;
+    private bool _excludedClientSelectorLoaded;
     private bool _updatingWindowSwitchControls;
     private WindowSwitchSettings? _windowSwitchSettings;
     private CancellationTokenSource? _captureCancellation;
@@ -165,6 +167,8 @@ public sealed partial class GameExtensionSettingPage : Page
         Card_GameForegroundOnly.IsEnabled = canEdit;
         Card_WindowSwitchMode.IsEnabled = canEdit;
         Card_CycleHotkey.IsEnabled = canEdit;
+        Card_ExcludeMinimized.IsEnabled = canEdit;
+        Card_ExcludedClient.IsEnabled = canEdit;
         Card_Client1Hotkey.IsEnabled = canEdit;
         Card_Client2Hotkey.IsEnabled = canEdit;
         Card_Client3Hotkey.IsEnabled = canEdit;
@@ -178,8 +182,12 @@ public sealed partial class GameExtensionSettingPage : Page
         _updatingWindowSwitchControls = true;
         ToggleSwitch_GameForegroundOnly.IsOn = settings.GameForegroundOnly;
         ComboBox_WindowSwitchMode.SelectedIndex = direct ? 1 : 0;
+        ToggleSwitch_ExcludeMinimized.IsOn = settings.ExcludeMinimized;
+        if (_excludedClientSelectorLoaded)
+            RestoreExcludedClientSelection(settings.ExcludedClientsMask);
         _updatingWindowSwitchControls = false;
-        Card_CycleHotkey.Visibility = direct ? Visibility.Collapsed : Visibility.Visible;
+        Card_CycleHotkey.Visibility = Card_ExcludeMinimized.Visibility = Card_ExcludedClient.Visibility =
+            direct ? Visibility.Collapsed : Visibility.Visible;
         Card_Client1Hotkey.Visibility = Card_Client2Hotkey.Visibility = Card_Client3Hotkey.Visibility =
             direct ? Visibility.Visible : Visibility.Collapsed;
         Card_CycleHotkey.Description = settings.CycleHotkey.ToString();
@@ -212,6 +220,65 @@ public sealed partial class GameExtensionSettingPage : Page
             return;
 
         ApplyWindowSwitchOption(settings with { Mode = mode });
+    }
+
+    private void ToggleSwitch_ExcludeMinimized_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_updatingWindowSwitchControls || _windowSwitchSettings is not { Mode: WindowSwitchMode.Cycle } settings ||
+            settings.ExcludeMinimized == ToggleSwitch_ExcludeMinimized.IsOn)
+            return;
+
+        ApplyWindowSwitchOption(settings with { ExcludeMinimized = ToggleSwitch_ExcludeMinimized.IsOn });
+    }
+
+    private void ExcludedClient_Loaded(object sender, RoutedEventArgs e)
+    {
+        // Applying the Segmented template can reset a selection set before loading.
+        _excludedClientSelectorLoaded = false;
+        Segmented_ExcludedClient.ApplyTemplate();
+        _excludedClientSelectorLoaded = true;
+        RefreshWindowSwitchOptions();
+    }
+
+    private void RestoreExcludedClientSelection(int mask)
+    {
+        var segmented = Segmented_ExcludedClient;
+        for (int index = 0; index < segmented.Items.Count; index++)
+        {
+            var item = (SegmentedItem)segmented.Items[index];
+            bool selected = (mask & (1 << index)) != 0;
+            bool wasSelected = segmented.SelectedItems.Contains(item);
+            if (selected && !wasSelected)
+                segmented.SelectedItems.Add(item);
+            else if (!selected && wasSelected)
+                segmented.SelectedItems.Remove(item);
+
+            AutomationProperties.SetItemStatus(item, selected ? "선택됨" : "선택 안 됨");
+        }
+    }
+
+    private void ExcludedClient_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_excludedClientSelectorLoaded || _updatingWindowSwitchControls ||
+            _windowSwitchSettings is not { Mode: WindowSwitchMode.Cycle } settings)
+            return;
+
+        var segmented = Segmented_ExcludedClient;
+        int mask = 0;
+        for (int index = 0; index < segmented.Items.Count; index++)
+        {
+            if (segmented.SelectedItems.Contains(segmented.Items[index]))
+                mask |= 1 << index;
+        }
+
+        if (!WindowSwitchSettings.IsValidExcludedClientsMask(mask))
+        {
+            RefreshWindowSwitchOptions();
+            return;
+        }
+
+        if (settings.ExcludedClientsMask != mask)
+            ApplyWindowSwitchOption(settings with { ExcludedClientsMask = mask });
     }
 
     private void ApplyWindowSwitchOption(WindowSwitchSettings settings)
