@@ -11,6 +11,7 @@ public static class AppLinkKeys
     public const string HelpPatchLegacyVersion = "help.patch.legacy-version";
     public const string HelpInstallSymbolicLink = "help.install.symbolic-link";
     public const string HelpUserGuide = "help.user-guide";
+    public const string HelpWindowSwitch = "help.window-switch";
     public const string PolicyPrivacyStore = "policy.privacy.store";
     public const string OssDotNetRuntimeLicense = "oss.dotnet.runtime.license";
     public const string OssWinUi3License = "oss.winui3.license";

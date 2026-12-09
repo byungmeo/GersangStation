@@ -2,12 +2,14 @@ using CommunityToolkit.WinUI.Controls;
 using Core;
 using Core.Models;
 using GersangStation.Diagnostics;
+using GersangStation.Services;
 using GersangStation.Shared.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using System;
 using System.Threading;
+using Windows.System;
 using WindowSwitchService = GersangStation.Services.WindowSwitchService;
 
 namespace GersangStation.Main.Setting;
@@ -352,6 +354,16 @@ public sealed partial class GameExtensionSettingPage : Page
             App.ExceptionHandler.RecordRecoverable(ex, "GameExtensionSettingPage.SaveWindowSwitchPreferences");
             return "창 전환 설정을 저장하지 못했습니다.";
         }
+    }
+
+    private async void WindowSwitchHelp_Click(object sender, RoutedEventArgs e)
+    {
+        await SafeExecution.RunHandledAsync(async () =>
+        {
+            if (!App.LinkManager.TryGetUrl(AppLinkKeys.HelpWindowSwitch, out string url) ||
+                !await Launcher.LaunchUriAsync(new Uri(url)))
+                throw new InvalidOperationException("창 전환 도움말을 외부 브라우저에서 열지 못했습니다.");
+        }, "GameExtensionSettingPage.OpenWindowSwitchHelp");
     }
 
     private async void RestartAsAdministratorButton_Click(object sender, RoutedEventArgs e)

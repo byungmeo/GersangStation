@@ -251,6 +251,11 @@
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 TextWrapping="WrapWholeWords"
                                 Visibility="Collapsed" />
+                            <HyperlinkButton
+                                Padding="0"
+                                HorizontalAlignment="Left"
+                                Click="WindowSwitchHelp_Click"
+                                Content="창 전환 기능이 잘 작동 안하시나요?" />
                         </StackPanel>
                     </toolkit:SettingsExpander.Description>
                     <ToggleSwitch

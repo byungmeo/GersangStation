@@ -67,6 +67,11 @@
       "category": "help",
       "description": "거상스테이션 2.0 사용자 설명서"
     },
+    "help.window-switch": {
+      "url": "https://github.com/byungmeo/GersangStation/discussions/213",
+      "title": "창 전환 도움말",
+      "category": "help"
+    },
     "oss.7zip.home": {
       "url": "https://www.7-zip.org/",
       "title": "7-Zip",
