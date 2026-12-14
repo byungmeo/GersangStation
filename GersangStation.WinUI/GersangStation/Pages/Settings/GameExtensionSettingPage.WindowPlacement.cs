@@ -213,7 +213,7 @@ public sealed partial class GameExtensionSettingPage
         WindowPosition position = settings.GetPosition(slot);
         if (recover && !GameWindow.TryGetPosition(WindowNative.GetWindowHandle(mainWindow), out position, out int readError))
         {
-            ReportGameWindowPlacementError(target, slot, pid, readError, "ReadStationPosition", "거상스테이션 창의 위치를 읽을 수 없습니다.");
+            ReportGameWindowPlacementError(target, slot, pid, readError, "ReadStationPosition", "앱 창의 위치를 읽을 수 없습니다.");
             return;
         }
 
@@ -224,7 +224,7 @@ public sealed partial class GameExtensionSettingPage
         }
 
         string message = recover
-            ? $"거상스테이션 창 위치 {FormatPosition(position)}로 이동을 요청했고 저장 좌표를 초기화했습니다."
+            ? $"앱 창 위치 {FormatPosition(position)}로 이동을 요청했고 저장 좌표를 초기화했습니다."
             : $"저장한 위치 {FormatPosition(position)}로 이동을 요청했습니다.";
         ShowGameWindowPlacementResult(target, ClientTitle(slot), message, Symbol.Forward);
     }

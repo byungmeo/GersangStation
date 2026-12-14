@@ -24,7 +24,7 @@ internal sealed class FatalErrorStore(string localFolder)
         File.WriteAllText(temporaryMarker, fileName);
         File.Move(temporaryMarker, _pendingPath, overwrite: true);
 
-        string header = $"=== GersangStation Fatal Exception Report ==={Environment.NewLine}" +
+        string header = $"=== App Fatal Exception Report ==={Environment.NewLine}" +
             $"Occurred At: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}{Environment.NewLine}" +
             $"Context: {context}{Environment.NewLine}Fatal: True{Environment.NewLine}" +
             $"Process Id: {Environment.ProcessId}{Environment.NewLine}" +
@@ -48,7 +48,7 @@ internal sealed class FatalErrorStore(string localFolder)
         try
         {
             Directory.CreateDirectory(_logDirectory);
-            string details = $"=== GersangStation Unexpected Termination Report ==={Environment.NewLine}" +
+            string details = $"=== App Unexpected Termination Report ==={Environment.NewLine}" +
                 $"Detected At: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}{Environment.NewLine}" +
                 $"Previous Session: {previous.Id}{Environment.NewLine}" +
                 $"Previous Process Id: {previous.ProcessId}{Environment.NewLine}" +

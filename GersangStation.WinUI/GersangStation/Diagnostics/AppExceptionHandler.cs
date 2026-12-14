@@ -209,7 +209,7 @@ public sealed class AppExceptionHandler
         bool isFatal,
         bool exitApplication)
     {
-        string title = isFatal ? "GersangStation 치명적 오류" : "GersangStation 오류";
+        string title = isFatal ? "치명적 앱 오류" : "앱 오류";
         string message =
             $"오류 유형: {exception.GetType().FullName}{Environment.NewLine}" +
             $"Context: {context}{Environment.NewLine}" +

@@ -68,7 +68,7 @@ public static class GersangStationNoticeCrawler
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new GersangStationNoticeCrawlerException(
-                $"Failed to fetch GersangStation notices from '{CategoryUri}'.",
+                $"Failed to fetch app notices from '{CategoryUri}'.",
                 CrawlerFailureStage.FetchCategoryHtml,
                 CategoryUri.ToString(),
                 ex);
@@ -81,7 +81,7 @@ public static class GersangStationNoticeCrawler
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new GersangStationNoticeCrawlerException(
-                $"Failed to parse GersangStation notices from '{CategoryUri}'.",
+                $"Failed to parse app notices from '{CategoryUri}'.",
                 CrawlerFailureStage.ParseNoticeList,
                 CategoryUri.ToString(),
                 ex);
@@ -133,7 +133,7 @@ public static class GersangStationNoticeCrawler
         }
 
         if (result.Count == 0)
-            throw new InvalidDataException("No notice entries were found in the GersangStation discussions category HTML.");
+            throw new InvalidDataException("No notice entries were found in the app's discussions category HTML.");
 
         return result;
     }

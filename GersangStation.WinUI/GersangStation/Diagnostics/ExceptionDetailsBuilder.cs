@@ -21,7 +21,7 @@ internal static class ExceptionDetailsBuilder
         ArgumentNullException.ThrowIfNull(exception);
 
         StringBuilder builder = new();
-        builder.AppendLine("=== GersangStation Exception Report ===");
+        builder.AppendLine("=== App Exception Report ===");
         builder.AppendLine($"Occurred At: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         builder.AppendLine($"Context: {context}");
         builder.AppendLine($"Fatal: {isFatal}");

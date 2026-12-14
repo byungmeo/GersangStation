@@ -39,7 +39,7 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="TextAlignment" Value="Center" />
             </Style>
-            <x:String x:Key="RecoverGameWindowToolTip">거상스테이션 위치로 이동하고 저장 좌표를 (0, 0)으로 초기화합니다.</x:String>
+            <x:String x:Key="RecoverGameWindowToolTip">앱 창 위치로 이동하고 저장 좌표를 (0, 0)으로 초기화합니다.</x:String>
         </ResourceDictionary>
     </Page.Resources>
     <ScrollViewer
@@ -391,7 +391,7 @@
                         Toggled="GameWindowPlacementOption_Changed" />
                     <toolkit:SettingsExpander.Items>
                         <toolkit:SettingsCard
-                            Description="거상스테이션에서 실행한 게임 창을 저장한 위치로 이동합니다."
+                            Description="앱에서 실행한 게임 창을 저장한 위치로 이동합니다."
                             Header="게임 실행 시 창 위치 이동"
                             IsEnabled="{x:Bind ToggleSwitch_GameWindowPlacement.IsOn, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="12">

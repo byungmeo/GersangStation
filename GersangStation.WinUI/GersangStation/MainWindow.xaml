@@ -7,7 +7,7 @@
     xmlns:diagnostics="using:GersangStation.Diagnostics"
     xmlns:drawer="using:SideDrawer.Controls"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
-    Title="거상스테이션(GersangStation)">
+    Title="거스 (Store Edition)">
 
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -194,7 +194,7 @@
         <TeachingTip
             x:Name="UserGuideTeachingTip"
             Title="사용자 설명서"
-            Subtitle="거상스테이션 사용 방법을 확인해 보세요."
+            Subtitle="앱 사용 방법을 확인해 보세요."
             ActionButtonContent="사용자 설명서 보기"
             ActionButtonClick="UserGuideTeachingTip_ActionButtonClick"
             CloseButtonContent="닫기"

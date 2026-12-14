@@ -309,7 +309,7 @@ public sealed class SystemTrayService : IDisposable
             uFlags = NifMessage | NifIcon | NifTip,
             uCallbackMessage = TrayCallbackMessage,
             hIcon = _iconHandle,
-            szTip = "거상스테이션",
+            szTip = "거스",
             szInfo = string.Empty,
             szInfoTitle = string.Empty
         };

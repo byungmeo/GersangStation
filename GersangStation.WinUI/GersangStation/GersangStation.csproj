@@ -4,6 +4,8 @@
 		<TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
 		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 		<RootNamespace>GersangStation</RootNamespace>
+		<AssemblyTitle>거스 (Store Edition)</AssemblyTitle>
+		<Product>거스 (Store Edition)</Product>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 		<Platforms>x64</Platforms>
 		<RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
@@ -30,6 +32,8 @@
 		<AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)' == 'Dev'">
+		<AssemblyTitle>거스 (Dev)</AssemblyTitle>
+		<Product>거스 (Dev)</Product>
 		<!-- Dev 구성에서도 Visual Studio가 Debug와 동일한 Hot Reload/XAML 진단 정보를 사용할 수 있게 맞춥니다. -->
 		<DefineConstants>$(DefineConstants);DEBUG;TRACE</DefineConstants>
 		<Optimize>false</Optimize>

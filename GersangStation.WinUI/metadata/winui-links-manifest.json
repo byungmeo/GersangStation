@@ -17,7 +17,7 @@
       "url": "https://github.com/byungmeo/GersangStation/wiki/%EA%B1%B0%EC%83%81-%EC%8A%A4%ED%85%8C%EC%9D%B4%EC%85%98-2.0-%EC%82%AC%EC%9A%A9%EC%9E%90-%EC%84%A4%EB%AA%85%EC%84%9C#%EA%B4%80%EB%A6%AC%EC%9E%90-%EA%B6%8C%ED%95%9C-%EC%8B%A4%ED%96%89",
       "title": "관리자 권한 도움말",
       "category": "help",
-      "description": "거상스테이션을 관리자 권한으로 실행하는 방법"
+      "description": "앱을 관리자 권한으로 실행하는 방법"
     },
     "help.credential-vault": {
       "url": "https://github.com/byungmeo/GersangStation/wiki/Q&A#%EC%9E%90%EA%B2%A9-%EC%A6%9D%EB%AA%85-%EC%A0%80%EC%9E%A5%EC%86%8C-%EC%98%A4%EB%A5%98",
@@ -65,7 +65,7 @@
       "url": "https://github.com/byungmeo/GersangStation/wiki/%EA%B1%B0%EC%83%81-%EC%8A%A4%ED%85%8C%EC%9D%B4%EC%85%98-2.0-%EC%82%AC%EC%9A%A9%EC%9E%90-%EC%84%A4%EB%AA%85%EC%84%9C",
       "title": "사용자 설명서",
       "category": "help",
-      "description": "거상스테이션 2.0 사용자 설명서"
+      "description": "거스 사용자 설명서"
     },
     "help.window-switch": {
       "url": "https://github.com/byungmeo/GersangStation/discussions/213",

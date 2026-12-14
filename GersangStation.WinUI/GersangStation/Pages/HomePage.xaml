@@ -59,7 +59,7 @@
                         </controls:Tile>
                         <controls:Tile
                             Title="깃허브 저장소"
-                            Description="거상 스테이션은 오픈소스 프로젝트입니다."
+                            Description="거스는 오픈소스 프로젝트입니다."
                             Link="https://github.com/byungmeo/GersangStation">
                             <controls:Tile.Source>
                                 <FontIcon

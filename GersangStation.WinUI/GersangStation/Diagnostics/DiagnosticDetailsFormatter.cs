@@ -21,7 +21,10 @@ internal static class DiagnosticDetailsFormatter
         using StringReader reader = new(details);
         string? title = reader.ReadLine();
         // 알 수 없는 형식이나 포맷팅 실패 시의 대체 기록은 임의로 해석하지 않습니다.
-        if (title is not ("=== GersangStation Exception Report ==="
+        if (title is not ("=== App Exception Report ==="
+            or "=== App Fatal Exception Report ==="
+            or "=== App Unexpected Termination Report ==="
+            or "=== GersangStation Exception Report ==="
             or "=== GersangStation Fatal Exception Report ==="
             or "=== GersangStation Unexpected Termination Report ==="))
             return details;

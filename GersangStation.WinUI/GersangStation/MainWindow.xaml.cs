@@ -76,6 +76,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = Package.Current.DisplayName;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", "GersangStationShortcut.ico"));
         Root.ActualThemeChanged += OnRootActualThemeChanged;
         ApplyAppTheme(AppDataManager.AppThemePreference);

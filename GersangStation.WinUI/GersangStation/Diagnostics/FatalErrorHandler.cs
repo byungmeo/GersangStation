@@ -80,7 +80,7 @@ internal sealed class FatalErrorHandler
         finally
         {
             // finally/종료 이벤트에서 추가 상태 저장이나 UI 정리를 시도하지 않습니다.
-            _terminate("GersangStation: unhandled fatal error.", exception);
+            _terminate("App: unhandled fatal error.", exception);
         }
 
         throw new InvalidOperationException("치명적 오류 종료 함수가 반환되었습니다.");

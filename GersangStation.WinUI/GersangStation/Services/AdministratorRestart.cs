@@ -49,7 +49,7 @@ internal sealed class AdministratorRestart : IDisposable
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
-            throw new TimeoutException("관리자 권한으로 실행한 거상스테이션이 응답하지 않았습니다.");
+            throw new TimeoutException("관리자 권한으로 실행한 앱이 응답하지 않았습니다.");
         }
     }
 
