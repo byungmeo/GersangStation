@@ -71,6 +71,48 @@ Check(SiteSession.FromPage(new Uri(GersangSite.OtpUrl), authenticated, "A") == u
 Check(SiteSession.FromPage(new Uri(home, "/member/login.gs"), null, null) == signedOut, "confirmed sign-out");
 Check(!GersangSite.IsGersangDomain(new Uri("https://notgersang.co.kr")), "domain boundary");
 
+var otherMember = new SiteSession(SiteSessionStatus.Authenticated, "B");
+var otpPage = new Uri(GersangSite.OtpUrl);
+var intermediate = new Uri(home, "/mypage/information.gs");
+var external = new Uri("https://other.example/");
+foreach (var purpose in new[] { LoginPurpose.Browser, LoginPurpose.GameLaunch })
+{
+    LoginAttempt Start() => new(" %61 ", purpose);
+    Check(Start().CheckSession(a, home) == LoginNextStep.Complete, $"{purpose}: reuse matching session");
+    Check(Start().CheckSession(a, intermediate) == (purpose == LoginPurpose.Browser
+        ? LoginNextStep.Complete : LoginNextStep.Unverified), $"{purpose}: initial page requirement");
+    Check(Start().CheckSession(otherMember, home) == LoginNextStep.Unverified &&
+          Start().CheckSession(unknown, home) == LoginNextStep.Unverified, $"{purpose}: no login on mismatch or unknown");
+    Check(Start().CheckSession(signedOut, external) == LoginNextStep.Unverified &&
+          Start().CheckSession(signedOut, otpPage) == LoginNextStep.Unverified &&
+          Start().CheckSession(signedOut, intermediate) == LoginNextStep.Unverified,
+          $"{purpose}: only submit on permitted pages");
+    var attempt = Start();
+    Check(attempt.CheckSession(signedOut, loginPage) == LoginNextStep.SubmitCredentials &&
+          attempt.Stage == LoginStage.PreparingCredentials, $"{purpose}: prepare after confirmed logout");
+    Check(attempt.Observe(a, home) == LoginNextStep.Wait && !attempt.TryBeginOtp(otpPage),
+          $"{purpose}: ignore document before submission");
+    attempt.MarkCredentialsSubmitted();
+    Check(attempt.CheckSession(signedOut, home) == LoginNextStep.Wait &&
+          attempt.Observe(signedOut, loginPage) == LoginNextStep.Wait &&
+          attempt.Observe(signedOut, home) == LoginNextStep.Unverified, $"{purpose}: never resubmit on navigation");
+    Check(attempt.Observe(a, home) == LoginNextStep.Complete &&
+          attempt.Observe(otherMember, intermediate) == LoginNextStep.Unverified &&
+          attempt.Observe(unknown, home) == LoginNextStep.Unverified &&
+          attempt.Observe(unknown, intermediate) == LoginNextStep.Wait, $"{purpose}: post-login verification");
+    Check(!attempt.TryBeginOtp(external) && !attempt.TryRetryOtp() && attempt.TryBeginOtp(otpPage) &&
+          !attempt.TryBeginOtp(otpPage) && attempt.Stage == LoginStage.AwaitingOtp, $"{purpose}: single OTP prompt");
+    attempt.MarkOtpSubmitted();
+    Check(attempt.Stage == LoginStage.OtpSubmitted && attempt.TryRetryOtp() && !attempt.TryRetryOtp(),
+          $"{purpose}: one retry per submitted code");
+    attempt.MarkOtpSubmitted();
+    Check(attempt.Observe(a, intermediate) == (purpose == LoginPurpose.GameLaunch
+        ? LoginNextStep.VerifyMainPage : LoginNextStep.Complete), $"{purpose}: OTP completion off main page");
+    Check(attempt.Observe(a, home) == LoginNextStep.Complete, $"{purpose}: verified main page after OTP");
+    Check(Start().CheckSession(signedOut, home) == LoginNextStep.SubmitCredentials &&
+          Start().Observe(a, home) == LoginNextStep.Wait, $"{purpose}: independent attempts");
+}
+
 var nav = new AccountNavigationPolicy(home);
 Check(nav.Accept(home.AbsoluteUri, 1, false, false), "initial navigation");
 nav.MayRedirect = true;

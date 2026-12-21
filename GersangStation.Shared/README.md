@@ -6,6 +6,8 @@ UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to 
 
 [GersangSite](GersangWebsite/GersangSite.cs) defines official URLs and matches HTTPS hosts and page paths. [GersangLoginScripts](GersangWebsite/Authentication/GersangLoginScripts.cs) builds login and OTP scripts. [GersangLoginMessage](GersangWebsite/Authentication/GersangLoginMessage.cs) classifies site messages. The host validates the current document, runs scripts and handles prompts.
 
+[LoginAttempt](GersangWebsite/Authentication/LoginAttempt.cs) tracks one browser or game login without holding credentials. Call `CheckSession` after session preparation and `Observe` for subsequent documents. Mark form submissions immediately before executing their scripts, since navigation can start before the script call returns. Discard the attempt when it ends. A game login completed off the main page requires one more account check on the main page before launch.
+
 ### Account sessions
 
 [AccountSessionManager](GersangWebsite/AccountSessions/AccountSessionManager.cs) keeps per-account cookie copies in memory for one browser profile. WinUI supplies an [IAccountSessionBrowser](GersangWebsite/AccountSessions/IAccountSessionBrowser.cs) adapter for WebView2. Keep the manager on the browser thread and serialize switches. The host owns document readiness, cancellation, credentials, OTP, and return navigation.

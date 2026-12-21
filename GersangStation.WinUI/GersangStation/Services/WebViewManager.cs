@@ -38,13 +38,6 @@ public enum TryLoginResult
     SessionUnverified
 }
 
-internal enum LoginAttemptStage
-{
-    None,
-    Preparing,
-    CredentialsSubmitted
-}
-
 public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 {
     #region Gersang Homepage Controller
@@ -85,8 +78,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private string _loginAttemptTargetId = string.Empty;
-    private LoginAttemptStage _loginAttemptStage = LoginAttemptStage.None;
+    private LoginAttempt? _loginAttempt;
     private Exception? _lastCredentialVaultException;
     private bool _tryingLogout = false;
     public bool TryingLogout
@@ -153,49 +145,16 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         TryingGameStart = false;
     }
 
-    /// <summary>
-    /// 로그인 시도 상태가 유지 중인지 확인합니다.
-    /// </summary>
-    private bool HasPendingLoginAttempt()
-    {
-        return TryingLogin && !string.IsNullOrWhiteSpace(_loginAttemptTargetId);
-    }
-
-    /// <summary>
-    /// 현재 로그인 시도에서 아이디와 비밀번호 제출까지 완료했는지 확인합니다.
-    /// </summary>
-    private bool HasSubmittedLoginCredentials()
-    {
-        return _loginAttemptStage == LoginAttemptStage.CredentialsSubmitted;
-    }
-
-    /// <summary>
-    /// 새 로그인 시도를 시작하거나, 같은 로그인 시도를 이어갈 준비 상태로 표시합니다.
-    /// </summary>
-    private void BeginLoginAttempt(string id)
-    {
-        _loginAttemptTargetId = id;
-        _loginAttemptStage = LoginAttemptStage.Preparing;
-        TryingLogin = true;
-    }
-
-    /// <summary>
-    /// 현재 로그인 시도에서 로그인 폼 제출까지 완료되었음을 표시합니다.
-    /// </summary>
-    private void MarkLoginCredentialsSubmitted()
-    {
-        if (_loginAttemptStage != LoginAttemptStage.None)
-            _loginAttemptStage = LoginAttemptStage.CredentialsSubmitted;
-    }
-
-    /// <summary>
-    /// 현재 로그인 시도 상태를 정리합니다.
-    /// </summary>
     private void ResetLoginAttemptState()
     {
-        _loginAttemptTargetId = string.Empty;
-        _loginAttemptStage = LoginAttemptStage.None;
+        _loginAttempt = null;
         TryingLogin = false;
+    }
+
+    private void EnsureCurrentLogin(LoginAttempt? login)
+    {
+        if (!ReferenceEquals(login, _loginAttempt))
+            throw new OperationCanceledException("로그인 요청이 변경되었습니다.");
     }
 
     private void ShowPhoneVerificationGuide()
@@ -314,13 +273,15 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         await InitializeAsync().WaitAsync(attempt.Token);
         SiteSession site = await PrepareAccountSessionAsync(id, attempt);
         EnsureLaunchAttempt(attempt);
-        bool authenticated = site.Matches(id) && IsGersangMainPage(_webview.Source);
+        var login = new LoginAttempt(id, LoginPurpose.GameLaunch);
+        LoginNextStep next = login.CheckSession(site, _webview.Source);
         TryingGameStart = true;
-        TryLoginResult tryLoginResult = authenticated
-            ? TryLoginResult.Success
-            : site.Status == SiteSessionStatus.SignedOut
-                ? await SubmitLoginCredentialsAsync(id, attempt)
-                : TryLoginResult.SessionUnverified;
+        TryLoginResult tryLoginResult = next switch
+        {
+            LoginNextStep.Complete => TryLoginResult.Success,
+            LoginNextStep.SubmitCredentials => await SubmitLoginCredentialsAsync(login, attempt),
+            _ => TryLoginResult.SessionUnverified
+        };
         EnsureLaunchAttempt(attempt);
         switch (tryLoginResult)
         {
@@ -361,7 +322,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
                 throw new ArgumentOutOfRangeException(nameof(tryLoginResult), tryLoginResult, null);
         }
 
-        if (authenticated)
+        if (next == LoginNextStep.Complete)
             await FinishGameStartAsync(attempt);
         return true;
     }
@@ -404,15 +365,17 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         {
             await InitializeAsync();
             SiteSession site = await PrepareAccountSessionAsync(id, null);
-            if (site.Matches(id))
+            var login = new LoginAttempt(id, LoginPurpose.Browser);
+            LoginNextStep next = login.CheckSession(site, _webview.Source);
+            if (next == LoginNextStep.Complete)
             {
                 ReturnToRequestedPage();
                 return TryLoginResult.Success;
             }
-            if (site.Status != SiteSessionStatus.SignedOut)
+            if (next != LoginNextStep.SubmitCredentials)
                 return TryLoginResult.SessionUnverified;
 
-            TryLoginResult result = await SubmitLoginCredentialsAsync(id, null);
+            TryLoginResult result = await SubmitLoginCredentialsAsync(login, null);
             if (result == TryLoginResult.VaultUnavailable && _lastCredentialVaultException is { } exception)
                 App.ExceptionHandler.RecordRecoverable(exception, "WebViewManager.TryLogin.CredentialVault");
             return result;
@@ -424,7 +387,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
         finally
         {
-            if (!HasPendingLoginAttempt())
+            if (_loginAttempt is null)
             {
                 ResetLoginAttemptState();
                 _postLoginDestination = null;
@@ -433,9 +396,10 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private async Task<TryLoginResult> SubmitLoginCredentialsAsync(string id, GameLaunchAttempt? launchAttempt)
+    private async Task<TryLoginResult> SubmitLoginCredentialsAsync(LoginAttempt login, GameLaunchAttempt? launchAttempt)
     {
         EnsureLaunchAttempt(launchAttempt);
+        string id = login.AccountId;
         _lastCredentialVaultException = null;
         if (!_session.IsDocumentReady || !CanSubmitLogin(_webview.Source))
             return TryLoginResult.SessionUnverified;
@@ -449,15 +413,18 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(password.Password))
             return TryLoginResult.NotFoundPw;
 
-        BeginLoginAttempt(id);
+        _loginAttempt = login;
+        TryingLogin = true;
         ulong navigationId = _session.NavigationId;
         await _session.ExecuteScriptAsync(GersangLoginScripts.InputId(id));
         _session.EnsureCurrentDocument(navigationId);
         EnsureLaunchAttempt(launchAttempt);
+        EnsureCurrentLogin(login);
         await _session.ExecuteScriptAsync(GersangLoginScripts.InputPassword(password.Password));
         _session.EnsureCurrentDocument(navigationId);
         EnsureLaunchAttempt(launchAttempt);
-        MarkLoginCredentialsSubmitted();
+        EnsureCurrentLogin(login);
+        login.MarkCredentialsSubmitted();
         await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitLogin);
         return TryLoginResult.Success;
     }
@@ -655,44 +622,47 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         int attemptVersion = _launchAttemptVersion;
         ulong navigationId = _session.NavigationId;
+        LoginAttempt? login = _loginAttempt;
         SiteSession site = await ObserveSiteSessionAsync(_session.OperationToken);
-        if (attemptVersion != _launchAttemptVersion || IsPreparingAccountSession)
+        if (attemptVersion != _launchAttemptVersion || IsPreparingAccountSession || !ReferenceEquals(login, _loginAttempt))
             return;
         _session.EnsureCurrentDocument(navigationId);
         _accounts.Apply(site);
 
-        if (!HasPendingLoginAttempt() || !HasSubmittedLoginCredentials())
+        if (login is null || !ReferenceEquals(login, _loginAttempt))
             return;
 
-        if (site.Matches(_loginAttemptTargetId))
+        LoginNextStep next = login.Observe(site, _webview.Source);
+        if (next == LoginNextStep.Unverified)
         {
-            if (TryingGameStart && _launchAttempt is { IsPending: true } attempt)
-            {
-                if (!IsGersangMainPage(_webview.Source))
-                {
-                    // Site authentication can finish on a different official page.
-                    // Recheck the same account on the main page before using its launch script.
-                    SiteSession main = await PrepareAccountSessionAsync(attempt.AccountId, attempt);
-                    EnsureLaunchAttempt(attempt);
-                    if (!main.Matches(attempt.AccountId) || !IsGersangMainPage(_webview.Source))
-                    {
-                        FailPendingLogin();
-                        return;
-                    }
-                }
-                ResetLoginAttemptState();
-                await FinishGameStartAsync(attempt);
-            }
-            else
-            {
-                ResetLoginAttemptState();
-                ReturnToRequestedPage();
-            }
+            FailPendingLogin();
+            return;
+        }
+        if (next is not (LoginNextStep.Complete or LoginNextStep.VerifyMainPage))
+            return;
+
+        if (login.Purpose == LoginPurpose.Browser)
+        {
+            ResetLoginAttemptState();
+            ReturnToRequestedPage();
             return;
         }
 
-        if (IsGersangMainPage(_webview.Source) || site.Status == SiteSessionStatus.Authenticated)
-            FailPendingLogin();
+        if (!TryingGameStart || _launchAttempt is not { IsPending: true } attempt)
+            return;
+        if (next == LoginNextStep.VerifyMainPage)
+        {
+            SiteSession main = await PrepareAccountSessionAsync(attempt.AccountId, attempt);
+            EnsureLaunchAttempt(attempt);
+            EnsureCurrentLogin(login);
+            if (login.Observe(main, _webview.Source) != LoginNextStep.Complete)
+            {
+                FailPendingLogin();
+                return;
+            }
+        }
+        ResetLoginAttemptState();
+        await FinishGameStartAsync(attempt);
     }
 
     private void FailPendingLogin()
@@ -1051,8 +1021,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         dialog.IsPrimaryButtonEnabled = true;
     }
 
-    private async Task ShowOtpDialogAsync(bool reEnter = false, GameLaunchAttempt? attempt = null)
+    private async Task ShowOtpDialogAsync(LoginAttempt? login, bool reEnter, GameLaunchAttempt? attempt)
     {
+        EnsureCurrentLogin(login);
         EnsureLaunchAttempt(attempt);
         ulong navigationId = _session.NavigationId;
         _session.EnsureCurrentDocument(navigationId);
@@ -1080,11 +1051,14 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
         EnsureLaunchAttempt(attempt);
         _session.EnsureCurrentDocument(navigationId);
+        EnsureCurrentLogin(login);
         if (result == ContentDialogResult.Primary)
         {
             await _session.ExecuteScriptAsync(GersangLoginScripts.InputOtp(dlg.Code));
             _session.EnsureCurrentDocument(navigationId);
             EnsureLaunchAttempt(attempt);
+            EnsureCurrentLogin(login);
+            login?.MarkOtpSubmitted();
             await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitOtp);
         }
         else if (result == ContentDialogResult.Secondary)
@@ -1115,7 +1089,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// <summary>
     /// OTP 오류 안내를 먼저 보여준 뒤 재입력 다이얼로그로 이어집니다.
     /// </summary>
-    private async Task ShowOtpFailureDialogAsync(string message, GameLaunchAttempt? attempt)
+    private async Task ShowOtpFailureDialogAsync(string message, LoginAttempt? login, GameLaunchAttempt? attempt)
     {
         _lifetime.Token.ThrowIfCancellationRequested();
         var dlg = new ContentDialog
@@ -1130,7 +1104,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         await ShowBrowserDialogAsync(dlg, attempt);
 
         EnsureLaunchAttempt(attempt);
-        await ShowOtpDialogAsync(true, attempt);
+        await ShowOtpDialogAsync(login, true, attempt);
     }
 
     /// <summary>
@@ -1138,13 +1112,17 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// </summary>
     private void QueueOtpFailureRecovery(string message)
     {
+        LoginAttempt? login = _loginAttempt;
+        if (login is not null && !login.TryRetryOtp())
+            return;
         GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
         QueueBrowserWork(async () =>
         {
             try
             {
                 EnsureLaunchAttempt(attempt);
-                await ShowOtpFailureDialogAsync(message, attempt);
+                EnsureCurrentLogin(login);
+                await ShowOtpFailureDialogAsync(message, login, attempt);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -1301,11 +1279,10 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         Debug.WriteLine($"\t- CoreWebView2.StatusBarText: {sender.StatusBarText}");
 #endif
         int attemptVersion = _launchAttemptVersion;
-        if (HasPendingLoginAttempt() && HasSubmittedLoginCredentials()
-            && IsOtpPage(_webview.Source))
+        if (_loginAttempt is { } login && login.TryBeginOtp(_webview.Source))
         {
             GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
-            await _webview!.DispatcherQueue.RunOrEnqueueAsync(() => ShowOtpDialogAsync(false, attempt));
+            await _webview!.DispatcherQueue.RunOrEnqueueAsync(() => ShowOtpDialogAsync(login, false, attempt));
             return;
         }
 
@@ -1449,7 +1426,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         if (Uri.TryCreate(args.Uri, UriKind.Absolute, out Uri? target) && IsLogoutPage(target))
         {
-            if (HasPendingLoginAttempt())
+            if (_loginAttempt is not null)
                 FailPendingLogin();
             TryingLogout = true;
             _accounts.InvalidateActiveSession();

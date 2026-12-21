@@ -19,6 +19,8 @@ WebView2는 창의 `BrowserSurface` 안에 계속 붙어 있고 섹션 전환 �
 
 [GersangSite](../../GersangStation.Shared/GersangWebsite/GersangSite.cs)가 공식 사이트 경로를 판별하고, [GersangLoginScripts](../../GersangStation.Shared/GersangWebsite/Authentication/GersangLoginScripts.cs)가 로그인 및 OTP 스크립트를 생성합니다. [GersangLoginMessage](../../GersangStation.Shared/GersangWebsite/Authentication/GersangLoginMessage.cs)가 홈페이지 오류 문구를 분류합니다. 문서 유효성 확인과 스크립트 실행, 인증 정보 조회와 사용자 안내는 WinUI가 담당합니다.
 
+[LoginAttempt](../../GersangStation.Shared/GersangWebsite/Authentication/LoginAttempt.cs)는 요청별로 로그인 정보 제출과 OTP 대기·제출 상태를 추적합니다. 최초 확인에서 로그아웃이 확인된 경우에만 로그인 정보를 제출합니다. 제출 후 중간 페이지에서는 결과를 기다리고, 메인 페이지에서도 대상 계정을 확인할 수 없으면 자동 로그인을 중단합니다. 게임 실행 중 메인 이외의 페이지에서 인증이 끝나면 메인에서 같은 계정을 한 번 더 확인합니다.
+
 ## 계정 전환
 
 [AccountSessionManager](../../GersangStation.Shared/GersangWebsite/AccountSessions/AccountSessionManager.cs)는 창 수명 동안 거상 쿠키를 계정별로 메모리에 보관하고 전환 순서와 검증 결과를 관리합니다.
