@@ -9,48 +9,70 @@ internal static class StartupRegistrationService {
     private const string SourcePrefix = "GersangStation.WinForms.Startup/";
     private static readonly XNamespace TaskNamespace = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
+    public static string? GetRegistrationSource() =>
+        WithTaskFolder((folder, taskName, _) => ReadSource(folder, taskName));
+
     public static string Register(string executablePath) {
         executablePath = Path.GetFullPath(executablePath);
         if(!File.Exists(executablePath)) {
             throw new FileNotFoundException("자동 실행할 프로그램을 찾을 수 없습니다.", executablePath);
         }
 
+        return WithTaskFolder((folder, taskName, userSid) => {
+            string source = SourcePrefix + Guid.NewGuid().ToString("N");
+            string xml = BuildTaskXml(executablePath, userSid, taskName, source);
+            // TASK_CREATE로 조회 이후에 생긴 동명 작업을 덮어쓰지 않습니다.
+            object registeredTask = ((dynamic)folder).RegisterTask(taskName, xml, 2, userSid, null, 3, null);
+            ReleaseComObject(registeredTask);
+            return source;
+        });
+    }
+
+    public static void Unregister(string expectedSource) {
+        WithTaskFolder((folder, taskName, _) => {
+            string? source = ReadSource(folder, taskName);
+            if(source == null || source != expectedSource) {
+                throw new InvalidOperationException("시작 프로그램 등록 상태가 변경되었습니다. 다시 확인해 주세요.");
+            }
+            ((dynamic)folder).DeleteTask(taskName, 0);
+            return true;
+        });
+    }
+
+    private static T WithTaskFolder<T>(Func<object, string, string, T> action) {
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
         string userSid = identity.User?.Value ?? throw new InvalidOperationException("현재 Windows 사용자를 확인할 수 없습니다.");
         string taskName = "GersangStation.WinForms.Startup." + userSid;
-        string source = SourcePrefix + Guid.NewGuid().ToString("N");
-        string xml = BuildTaskXml(executablePath, userSid, taskName, source);
         object? scheduler = null;
         object? folder = null;
-        object? registeredTask = null;
         try {
             Type schedulerType = Type.GetTypeFromProgID("Schedule.Service")
                 ?? throw new InvalidOperationException("Windows 작업 스케줄러를 사용할 수 없습니다.");
             scheduler = Activator.CreateInstance(schedulerType)!;
             ((dynamic)scheduler).Connect();
             folder = ((dynamic)scheduler).GetFolder(@"\");
-            EnsureOwnedTask(folder, taskName);
-            // TASK_CREATE_OR_UPDATE / TASK_LOGON_INTERACTIVE_TOKEN: 암호를 저장하지 않습니다.
-            registeredTask = ((dynamic)folder).RegisterTask(taskName, xml, 6, userSid, null, 3, null);
-            return taskName;
+            return action(folder, taskName, userSid);
         } finally {
-            ReleaseComObject(registeredTask);
             ReleaseComObject(folder);
             ReleaseComObject(scheduler);
         }
     }
 
-    private static void EnsureOwnedTask(object folder, string taskName) {
+    private static string? ReadSource(object folder, string taskName) {
         object? existingTask = null;
         try {
-            existingTask = ((dynamic)folder).GetTask(taskName);
+            try {
+                existingTask = ((dynamic)folder).GetTask(taskName);
+            } catch(Exception ex) when(ex.HResult == unchecked((int)0x80070002)) {
+                return null;
+            }
             XDocument existingXml = XDocument.Parse((string)((dynamic)existingTask).Xml);
             string? source = (string?)existingXml.Root?.Element(TaskNamespace + "RegistrationInfo")?.Element(TaskNamespace + "Source");
-            if(source?.StartsWith(SourcePrefix, StringComparison.Ordinal) != true) {
-                throw new InvalidOperationException("같은 이름의 다른 예약 작업이 있어 자동 실행을 등록하지 못했습니다.");
+            if(source == null || !source.StartsWith(SourcePrefix, StringComparison.Ordinal)
+                || !Guid.TryParseExact(source[SourcePrefix.Length..], "N", out _)) {
+                throw new InvalidOperationException("같은 이름의 다른 예약 작업이 있어 시작 프로그램 설정을 변경할 수 없습니다.");
             }
-        } catch(Exception ex) when(ex.HResult == unchecked((int)0x80070002)) {
-            // 아직 등록하지 않은 경우입니다.
+            return source;
         } finally {
             ReleaseComObject(existingTask);
         }

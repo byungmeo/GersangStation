@@ -99,6 +99,8 @@ public partial class Form1 : MaterialForm {
 
     public Form1() {
         InitializeComponent();
+        Activated += RefreshStartupRegistration;
+        materialButton_setting_startup.VisibleChanged += RefreshStartupRegistration;
         linkLabel_announcement.LinkClicked += linkLabel_announcement_LinkClicked;
 
         // 0x8007139F 문제가 발생하지 않도록 문제 원인인 레지스트리값을 WebView2 로딩 전 삭제
