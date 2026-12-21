@@ -111,11 +111,8 @@ public partial class Form_ClientSetting : MaterialForm {
         string secondPath = "";
         string thirdPath = "";
 
-        Form backgroundForm = Form1.InitBackgroundForm(this);
-        backgroundForm.Show();
-
         //클라 폴더이름 지정 대화상자
-        MaterialForm dialog_name = new MaterialForm() {
+        using MaterialForm dialog_name = new() {
             FormStyle = FormStyles.ActionBar_None,
             Sizable = false,
             StartPosition = FormStartPosition.CenterParent,
@@ -123,9 +120,7 @@ public partial class Form_ClientSetting : MaterialForm {
             Size = new Size(200, 255),
             MaximizeBox = false,
             MinimizeBox = false,
-            TopMost = true,
             ShowInTaskbar = false,
-            Owner = this
         };
 
         //2클라 폴더명
@@ -189,10 +184,9 @@ public partial class Form_ClientSetting : MaterialForm {
         dialog_name.Controls.Add(button_ok);
         dialog_name.AcceptButton = button_ok; //엔터 버튼을 누르면 이 버튼을 클릭합니다.
 
-        if(dialog_name.ShowDialog() == DialogResult.OK) {
+        if(ModalOverlay.ShowDialog(this, dialog_name) == DialogResult.OK) {
             try {
                 if(false == ClientCreator.CreateClient(this, path, secondPath, thirdPath, server)) {
-                    backgroundForm.Dispose();
                     return;
                 }
                 ConfigManager.SetConfig(nameConfigKey + '2', secondName);
@@ -213,8 +207,6 @@ public partial class Form_ClientSetting : MaterialForm {
                 MessageBox.Show(this, "다클라 생성중 오류가 발생한 것 같습니다. 문의해주세요.\n" + ex.StackTrace, "다클라 생성", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-
-        backgroundForm.Dispose();
     }
 
     private void materialButton_patch_Click(object sender, EventArgs e) {
@@ -236,19 +228,12 @@ public partial class Form_ClientSetting : MaterialForm {
             return;
         }
 
-        Form backgroundForm = Form1.InitBackgroundForm(this);
-
-        Form_Patcher form_Patcher = new Form_Patcher(server) {
-            Owner = this
-        };
+        using Form_Patcher form_Patcher = new(server);
 
         try {
-            backgroundForm.Show();
-            form_Patcher.ShowDialog();
+            ModalOverlay.ShowDialog(this, form_Patcher);
         } catch(Exception ex) {
             Trace.WriteLine(ex.StackTrace);
-        } finally {
-            backgroundForm.Dispose();
         }
     }
 

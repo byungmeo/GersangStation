@@ -163,7 +163,6 @@
             Sizable = false;
             StartPosition = FormStartPosition.CenterParent;
             Text = "계정 추가 및 삭제";
-            TopMost = true;
             Load += Form_AccountSetting_Load;
             ResumeLayout(false);
             PerformLayout();

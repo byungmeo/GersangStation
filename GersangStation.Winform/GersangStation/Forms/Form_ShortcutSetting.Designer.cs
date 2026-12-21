@@ -305,7 +305,6 @@
             Sizable = false;
             StartPosition = FormStartPosition.CenterParent;
             Text = "나만의 바로가기 설정";
-            TopMost = true;
             Load += Form_ShortcutSetting_Load;
             ResumeLayout(false);
             PerformLayout();

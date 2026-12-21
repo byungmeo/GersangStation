@@ -1161,19 +1161,12 @@ public partial class Form1 : MaterialForm {
     }
 
     private void materialButton_license_Click(object sender, EventArgs e) {
-        Form backgroundForm = InitBackgroundForm(this);
-
-        Form_License dialog_license = new Form_License() {
-            Owner = this
-        };
+        using Form_License dialog_license = new();
 
         try {
-            backgroundForm.Show();
-            dialog_license.ShowDialog();
+            ModalOverlay.ShowDialog(this, dialog_license);
         } catch(Exception ex) {
             Trace.WriteLine(ex.StackTrace);
-        } finally {
-            backgroundForm.Dispose();
         }
     }
 
@@ -1396,19 +1389,7 @@ public partial class Form1 : MaterialForm {
     }
 
     private string? showDialogOtp() {
-        Form backgroundForm = new Form() {
-            StartPosition = FormStartPosition.Manual,
-            FormBorderStyle = FormBorderStyle.None,
-            Opacity = .50d,
-            BackColor = Color.Black,
-            Location = this.Location,
-            Size = this.Size,
-            ShowInTaskbar = false,
-            Owner = this,
-        };
-        backgroundForm.Show();
-
-        MaterialForm dialog_otp = new MaterialForm() {
+        using MaterialForm dialog_otp = new() {
             FormStyle = FormStyles.ActionBar_40,
             Sizable = false,
             StartPosition = FormStartPosition.CenterParent,
@@ -1416,9 +1397,7 @@ public partial class Form1 : MaterialForm {
             Text = "OTP 입력",
             MaximizeBox = false,
             MinimizeBox = false,
-            TopMost = true,
             ShowInTaskbar = false,
-            Owner = this,
         };
 
         MaterialTextBox2 textBox_otp = new MaterialTextBox2() {
@@ -1451,13 +1430,7 @@ public partial class Form1 : MaterialForm {
         dialog_otp.Controls.Add(button_confirm);
         dialog_otp.AcceptButton = button_confirm;
 
-        if(dialog_otp.ShowDialog() == DialogResult.OK) {
-            backgroundForm.Dispose();
-            return textBox_otp.Text;
-        } else {
-            backgroundForm.Dispose();
-            return null;
-        }
+        return ModalOverlay.ShowDialog(this, dialog_otp) == DialogResult.OK ? textBox_otp.Text : null;
     }
 
     private void StartClick(MaterialButton startButton) {
@@ -1504,19 +1477,12 @@ public partial class Form1 : MaterialForm {
 
             if(dr == DialogResult.Yes || update == true) {
                 this.BeginInvoke(() => {
-                    Form backgroundForm = InitBackgroundForm(this);
-
-                    Form_Patcher form_Patcher = new Form_Patcher(currentServer) {
-                        Owner = this
-                    };
+                    using Form_Patcher form_Patcher = new(currentServer);
 
                     try {
-                        backgroundForm.Show();
-                        form_Patcher.ShowDialog();
+                        ModalOverlay.ShowDialog(this, form_Patcher);
                     } catch(Exception ex) {
                         Trace.WriteLine(ex.StackTrace);
-                    } finally {
-                        backgroundForm.Dispose();
                     }
                 });
                 return;
@@ -1729,71 +1695,35 @@ public partial class Form1 : MaterialForm {
     }
 
     private void OpenShortcuttSettingDialog() {
-        Form backgroundForm = InitBackgroundForm(this);
-
-        Form_ShortcutSetting dialog_shortcutSetting = new Form_ShortcutSetting() {
-            Owner = this
-        };
+        using Form_ShortcutSetting dialog_shortcutSetting = new();
 
         try {
-            backgroundForm.Show();
-            dialog_shortcutSetting.ShowDialog();
+            ModalOverlay.ShowDialog(this, dialog_shortcutSetting);
             LoadShortcut();
         } catch(Exception ex) {
             Trace.WriteLine(ex.StackTrace);
-        } finally {
-            backgroundForm.Dispose();
         }
     }
 
     private void OpenClientSettingDialog() {
-        Form backgroundForm = InitBackgroundForm(this);
-
-        Form_ClientSetting dialog_clientSetting = new Form_ClientSetting(currentServer) {
-            Owner = this
-        };
+        using Form_ClientSetting dialog_clientSetting = new(currentServer);
 
         try {
-            backgroundForm.Show();
-            dialog_clientSetting.ShowDialog();
+            ModalOverlay.ShowDialog(this, dialog_clientSetting);
         } catch(Exception ex) {
             Trace.WriteLine(ex.StackTrace);
-        } finally {
-            backgroundForm.Dispose();
         }
     }
 
     private void OpenAccountSettingDialog() {
-        Form backgroundForm = InitBackgroundForm(this);
-
-        Form_AccountSetting dialog_accountSetting = new Form_AccountSetting() {
-            Owner = this
-        };
+        using Form_AccountSetting dialog_accountSetting = new();
 
         try {
-            backgroundForm.Show();
-            dialog_accountSetting.ShowDialog();
+            ModalOverlay.ShowDialog(this, dialog_accountSetting);
             LoadAccountComboBox();
         } catch(Exception ex) {
             Trace.WriteLine(ex.StackTrace);
-        } finally {
-            backgroundForm.Dispose();
         }
-    }
-
-    public static Form InitBackgroundForm(Form owner) {
-        Form backgroundForm = new Form() {
-            StartPosition = FormStartPosition.Manual,
-            FormBorderStyle = FormBorderStyle.None,
-            Opacity = .50d,
-            BackColor = Color.Black,
-            Location = owner.Location,
-            Size = owner.Size,
-            ShowInTaskbar = false,
-            TopMost = true,
-            Owner = owner
-        };
-        return backgroundForm;
     }
 
     private void comboBox_selectServer_SelectedIndexChanged(object sender, EventArgs e) {

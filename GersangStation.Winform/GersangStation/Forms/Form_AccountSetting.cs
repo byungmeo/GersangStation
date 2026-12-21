@@ -41,20 +41,15 @@ public partial class Form_AccountSetting : MaterialForm {
             }
         }
 
-        Form backgroundForm = Form1.InitBackgroundForm(this);
-        backgroundForm.Show();
-
         //계정 추가 대화상자용 폼
-        MaterialForm dialog_addAccount = new MaterialForm() {
+        using MaterialForm dialog_addAccount = new() {
             FormStyle = FormStyles.ActionBar_None,
             Sizable = false,
             StartPosition = FormStartPosition.CenterParent,
             Size = new Size(240, 268),
             MaximizeBox = false,
             MinimizeBox = false,
-            TopMost = true,
             ShowInTaskbar = false,
-            Owner = this,
             ImeMode = ImeMode.NoControl // 전각 반각 오류 방지
         };
 
@@ -155,7 +150,7 @@ public partial class Form_AccountSetting : MaterialForm {
             };
 
             //계정 추가 버튼 클릭 시
-            if (dialog_addAccount.ShowDialog() == DialogResult.OK) {
+            if (ModalOverlay.ShowDialog(this, dialog_addAccount) == DialogResult.OK) {
                 string id = textBox_id.Text;
                 string pw = EncryptionSupporter.Protect(textBox_pw.Text);
                 string nickname = textBox_nickname.Text;
@@ -239,7 +234,7 @@ public partial class Form_AccountSetting : MaterialForm {
                 dialog_addAccount.DialogResult = DialogResult.OK;
             };
 
-            if (dialog_addAccount.ShowDialog() == DialogResult.OK) {
+            if (ModalOverlay.ShowDialog(this, dialog_addAccount) == DialogResult.OK) {
                 string id = textBox_id.Text;
                 string pw = EncryptionSupporter.Protect(textBox_pw.Text);
                 string nickname = textBox_nickname.Text;
@@ -259,8 +254,6 @@ public partial class Form_AccountSetting : MaterialForm {
                 LoadListBox();
             }
         }
-
-        backgroundForm.Dispose();
     }
 
     private void materialButton_removeAccount_Click(object sender, EventArgs e) {

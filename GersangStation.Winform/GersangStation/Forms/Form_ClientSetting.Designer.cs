@@ -328,7 +328,6 @@
             Sizable = false;
             StartPosition = FormStartPosition.CenterParent;
             Text = "클라이언트 설정";
-            TopMost = true;
             FormClosing += Form_ClientSetting_FormClosing;
             Load += Form_ClientSetting_Load;
             ResumeLayout(false);
