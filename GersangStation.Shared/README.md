@@ -8,6 +8,8 @@ UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to 
 
 [LoginAttempt](GersangWebsite/Authentication/LoginAttempt.cs) tracks one browser or game login without holding credentials. Call `CheckSession` after session preparation and `Observe` for subsequent documents. Mark form submissions immediately before executing their scripts, since navigation can start before the script call returns. Discard the attempt when it ends. A game login completed off the main page requires one more account check on the main page before launch.
 
+Each [OTP prompt](GersangWebsite/Authentication/OtpPrompt.cs) belongs to a login and navigation ID. Link its token to the input dialog and release that exact prompt in a finally block. Report document replacement through `OnDocumentChanged`. A failure notice belongs to the last submission, independent of document changes. After acknowledging it, request a retry on the current ready OTP document or wait for the next one.
+
 ### Account sessions
 
 [AccountSessionManager](GersangWebsite/AccountSessions/AccountSessionManager.cs) keeps per-account cookie copies in memory for one browser profile. WinUI supplies an [IAccountSessionBrowser](GersangWebsite/AccountSessions/IAccountSessionBrowser.cs) adapter for WebView2. Keep the manager on the browser thread and serialize switches. The host owns document readiness, cancellation, credentials, OTP, and return navigation.

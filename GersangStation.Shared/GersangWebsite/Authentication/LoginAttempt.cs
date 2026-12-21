@@ -3,7 +3,7 @@ using GersangStation.Shared.GersangWebsite.AccountSessions;
 namespace GersangStation.Shared.GersangWebsite.Authentication;
 
 public enum LoginPurpose { Browser, GameLaunch }
-public enum LoginStage { CheckingSession, PreparingCredentials, CredentialsSubmitted, AwaitingOtp, OtpSubmitted }
+public enum LoginStage { CheckingSession, PreparingCredentials, CredentialsSubmitted, AwaitingOtp, OtpSubmitted, OtpFailureNotice }
 public enum LoginNextStep { Wait, SubmitCredentials, VerifyMainPage, Complete, Unverified }
 
 /// <summary>One explicit account request. Discard it on completion or cancellation. Never stores passwords or OTPs.</summary>
@@ -43,28 +43,75 @@ public sealed class LoginAttempt
         Stage = LoginStage.CredentialsSubmitted;
     }
 
-    public bool TryBeginOtp(Uri? page)
+    private OtpPrompt? _prompt;
+    private ulong? _submittedDocument;
+    private bool _failureReported;
+
+    // A replacement document can request input before the old dialog finishes closing.
+    public OtpPrompt? TryBeginOtp(Uri? page, ulong navigationId)
     {
-        if (Stage is not (LoginStage.CredentialsSubmitted or LoginStage.OtpSubmitted) || !GersangSite.IsOtpPage(page))
-            return false;
+        if (Stage is not (LoginStage.CredentialsSubmitted or LoginStage.OtpSubmitted or LoginStage.AwaitingOtp)
+            || !GersangSite.IsOtpPage(page) || _prompt?.NavigationId == navigationId
+            || (_submittedDocument == navigationId && !_failureReported))
+            return null;
+
+        var previous = _prompt;
+        var prompt = new OtpPrompt(navigationId, _submittedDocument.HasValue);
+        _prompt = prompt;
         Stage = LoginStage.AwaitingOtp;
-        return true;
+        previous?.Cancel();
+        return prompt;
     }
 
-    // An OTP error can arrive from the form processing URL before the OTP page reloads.
-    public bool TryRetryOtp()
+    public void ReleaseOtp(OtpPrompt prompt)
     {
-        if (Stage != LoginStage.OtpSubmitted)
-            return false;
-        Stage = LoginStage.AwaitingOtp;
-        return true;
+        if (!ReferenceEquals(_prompt, prompt))
+            return;
+        _prompt = null;
+        Stage = _submittedDocument.HasValue ? LoginStage.OtpSubmitted : LoginStage.CredentialsSubmitted;
+        prompt.Cancel();
     }
 
-    public void MarkOtpSubmitted()
+    public void OnDocumentChanged(ulong navigationId)
     {
-        if (Stage != LoginStage.AwaitingOtp)
-            throw new InvalidOperationException("No OTP is pending.");
+        if (_prompt is { } prompt && prompt.NavigationId != navigationId)
+            ReleaseOtp(prompt);
+    }
+
+    public void CancelOtp()
+    {
+        if (_prompt is { } prompt)
+            ReleaseOtp(prompt);
+    }
+
+    public void MarkOtpSubmitted(OtpPrompt prompt)
+    {
+        if (!ReferenceEquals(_prompt, prompt))
+            throw new OperationCanceledException("The OTP prompt was replaced.");
+        _submittedDocument = prompt.NavigationId;
+        _failureReported = false;
+        _prompt = null;
         Stage = LoginStage.OtpSubmitted;
+        prompt.Complete();
+    }
+
+    // The failure message and the next OTP document can arrive in either order.
+    public bool TryBeginOtpFailure()
+    {
+        if (!_submittedDocument.HasValue || _failureReported)
+            return false;
+        _failureReported = true;
+        Stage = LoginStage.OtpFailureNotice;
+        var previous = _prompt;
+        _prompt = null;
+        previous?.Cancel();
+        return true;
+    }
+
+    public void EndOtpFailure()
+    {
+        if (Stage == LoginStage.OtpFailureNotice)
+            Stage = LoginStage.OtpSubmitted;
     }
 
     /// <summary>Intermediate documents may be inconclusive. Never resubmit credentials on navigation.</summary>

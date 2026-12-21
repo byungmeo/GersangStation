@@ -147,7 +147,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
     private void ResetLoginAttemptState()
     {
+        LoginAttempt? login = _loginAttempt;
         _loginAttempt = null;
+        login?.CancelOtp();
         TryingLogin = false;
     }
 
@@ -987,6 +989,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         Debug.WriteLine($"\t- IsNewDocument: {args.IsNewDocument}");
         Debug.WriteLine($"\t- Source: {sender.Source}");
 #endif
+        if (args.IsNewDocument)
+            _loginAttempt?.OnDocumentChanged(_session.NavigationId);
         CurrentTitle = sender.DocumentTitle;
         CurrentSource = sender.Source;
         AddressState.UpdateAddress(sender.Source);
@@ -1021,11 +1025,29 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         dialog.IsPrimaryButtonEnabled = true;
     }
 
-    private async Task ShowOtpDialogAsync(LoginAttempt? login, bool reEnter, GameLaunchAttempt? attempt)
+    private async Task ShowOtpPromptAsync(LoginAttempt login, OtpPrompt prompt, GameLaunchAttempt? attempt)
+    {
+        try
+        {
+            await ShowOtpDialogAsync(login, prompt, attempt);
+        }
+        catch (OperationCanceledException) when (prompt.Token.IsCancellationRequested)
+        {
+            // A replacement document or a late failure message superseded this prompt.
+        }
+        finally
+        {
+            login.ReleaseOtp(prompt);
+        }
+    }
+
+    private async Task ShowOtpDialogAsync(LoginAttempt? login, OtpPrompt? prompt, GameLaunchAttempt? attempt)
     {
         EnsureCurrentLogin(login);
         EnsureLaunchAttempt(attempt);
-        ulong navigationId = _session.NavigationId;
+        CancellationToken promptToken = prompt?.Token ?? CancellationToken.None;
+        promptToken.ThrowIfCancellationRequested();
+        ulong navigationId = prompt?.NavigationId ?? _session.NavigationId;
         _session.EnsureCurrentDocument(navigationId);
         var dlg = new OtpCodeDialog
         {
@@ -1033,17 +1055,18 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         };
 
         using CancellationTokenSource countdown = CancellationTokenSource.CreateLinkedTokenSource(
-            _session.OperationToken, _lifetime.Token, attempt?.Token ?? CancellationToken.None);
+            _session.OperationToken, _lifetime.Token, attempt?.Token ?? CancellationToken.None, promptToken);
         RoutedEventHandler countdownLoaded = async (sender, _) => await SafeExecution.RunHandledAsync(
             () => UpdateOtpCountdownAsync(sender, countdown.Token), "WebViewManager.OtpCountdown");
-        if (reEnter)
+        if (prompt?.IsRetry ?? true)
         {
             // 5초 동안 확인 버튼 잠금
+            dlg.IsPrimaryButtonEnabled = false;
             dlg.Loaded += countdownLoaded;
         }
             
         ContentDialogResult result;
-        try { result = await ShowBrowserDialogAsync(dlg, attempt); }
+        try { result = await dlg.ShowManagedAsync(countdown.Token); }
         finally
         {
             dlg.Loaded -= countdownLoaded;
@@ -1052,13 +1075,14 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         EnsureLaunchAttempt(attempt);
         _session.EnsureCurrentDocument(navigationId);
         EnsureCurrentLogin(login);
+        promptToken.ThrowIfCancellationRequested();
         if (result == ContentDialogResult.Primary)
         {
             await _session.ExecuteScriptAsync(GersangLoginScripts.InputOtp(dlg.Code));
             _session.EnsureCurrentDocument(navigationId);
             EnsureLaunchAttempt(attempt);
             EnsureCurrentLogin(login);
-            login?.MarkOtpSubmitted();
+            if (prompt is not null) login!.MarkOtpSubmitted(prompt);
             await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitOtp);
         }
         else if (result == ContentDialogResult.Secondary)
@@ -1101,10 +1125,26 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             DefaultButton = ContentDialogButton.Primary
         };
 
-        await ShowBrowserDialogAsync(dlg, attempt);
-
+        try
+        {
+            await ShowBrowserDialogAsync(dlg, attempt);
+        }
+        finally
+        {
+            login?.EndOtpFailure();
+        }
         EnsureLaunchAttempt(attempt);
-        await ShowOtpDialogAsync(login, true, attempt);
+        EnsureCurrentLogin(login);
+        if (login is null)
+        {
+            // Preserve the existing manual browser login flow.
+            await ShowOtpDialogAsync(null, null, attempt);
+            return;
+        }
+
+        // If the form is still navigating, DOMContentLoaded will request the retry instead.
+        if (_session.IsDocumentReady && login.TryBeginOtp(_webview.Source, _session.NavigationId) is { } prompt)
+            await ShowOtpPromptAsync(login, prompt, attempt);
     }
 
     /// <summary>
@@ -1113,7 +1153,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     private void QueueOtpFailureRecovery(string message)
     {
         LoginAttempt? login = _loginAttempt;
-        if (login is not null && !login.TryRetryOtp())
+        if (login is not null && !login.TryBeginOtpFailure())
             return;
         GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
         QueueBrowserWork(async () =>
@@ -1279,10 +1319,10 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         Debug.WriteLine($"\t- CoreWebView2.StatusBarText: {sender.StatusBarText}");
 #endif
         int attemptVersion = _launchAttemptVersion;
-        if (_loginAttempt is { } login && login.TryBeginOtp(_webview.Source))
+        if (_loginAttempt is { } login && login.TryBeginOtp(_webview.Source, args.NavigationId) is { } prompt)
         {
             GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
-            await _webview!.DispatcherQueue.RunOrEnqueueAsync(() => ShowOtpDialogAsync(login, false, attempt));
+            await ShowOtpPromptAsync(login, prompt, attempt);
             return;
         }
 

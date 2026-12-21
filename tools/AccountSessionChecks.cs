@@ -90,7 +90,7 @@ foreach (var purpose in new[] { LoginPurpose.Browser, LoginPurpose.GameLaunch })
     var attempt = Start();
     Check(attempt.CheckSession(signedOut, loginPage) == LoginNextStep.SubmitCredentials &&
           attempt.Stage == LoginStage.PreparingCredentials, $"{purpose}: prepare after confirmed logout");
-    Check(attempt.Observe(a, home) == LoginNextStep.Wait && !attempt.TryBeginOtp(otpPage),
+    Check(attempt.Observe(a, home) == LoginNextStep.Wait && attempt.TryBeginOtp(otpPage, 1) is null,
           $"{purpose}: ignore document before submission");
     attempt.MarkCredentialsSubmitted();
     Check(attempt.CheckSession(signedOut, home) == LoginNextStep.Wait &&
@@ -100,12 +100,82 @@ foreach (var purpose in new[] { LoginPurpose.Browser, LoginPurpose.GameLaunch })
           attempt.Observe(otherMember, intermediate) == LoginNextStep.Unverified &&
           attempt.Observe(unknown, home) == LoginNextStep.Unverified &&
           attempt.Observe(unknown, intermediate) == LoginNextStep.Wait, $"{purpose}: post-login verification");
-    Check(!attempt.TryBeginOtp(external) && !attempt.TryRetryOtp() && attempt.TryBeginOtp(otpPage) &&
-          !attempt.TryBeginOtp(otpPage) && attempt.Stage == LoginStage.AwaitingOtp, $"{purpose}: single OTP prompt");
-    attempt.MarkOtpSubmitted();
-    Check(attempt.Stage == LoginStage.OtpSubmitted && attempt.TryRetryOtp() && !attempt.TryRetryOtp(),
-          $"{purpose}: one retry per submitted code");
-    attempt.MarkOtpSubmitted();
+    Check(attempt.TryBeginOtp(external, 1) is null && !attempt.TryBeginOtpFailure(),
+          $"{purpose}: unrelated page and unsubmitted failure ignored");
+    var firstPrompt = attempt.TryBeginOtp(otpPage, 1)!;
+    Check(!firstPrompt.IsRetry && attempt.TryBeginOtp(otpPage, 1) is null &&
+          attempt.Stage == LoginStage.AwaitingOtp, $"{purpose}: single OTP prompt");
+    using var dialogLifetime = CancellationTokenSource.CreateLinkedTokenSource(firstPrompt.Token);
+    int dismissals = 0;
+    using var registration = dialogLifetime.Token.Register(() => dismissals++);
+    attempt.OnDocumentChanged(1);
+    Check(!firstPrompt.Token.IsCancellationRequested, $"{purpose}: same document retains prompt");
+    attempt.OnDocumentChanged(2);
+    Check(firstPrompt.Token.IsCancellationRequested && attempt.Stage == LoginStage.CredentialsSubmitted,
+          $"{purpose}: replacing document cancels the old prompt");
+    Check(dismissals == 1, $"{purpose}: superseded dialog receives cancellation");
+    var replacement = attempt.TryBeginOtp(otpPage, 2)!;
+    attempt.ReleaseOtp(firstPrompt);
+    Check(!replacement.IsRetry && !replacement.Token.IsCancellationRequested &&
+          attempt.TryBeginOtp(otpPage, 2) is null, $"{purpose}: late cleanup cannot release new prompt");
+    var newer = attempt.TryBeginOtp(otpPage, 3)!;
+    Check(replacement.Token.IsCancellationRequested && !newer.Token.IsCancellationRequested,
+          $"{purpose}: new DOM before old cleanup takes ownership");
+    try
+    {
+        attempt.MarkOtpSubmitted(replacement);
+        throw new InvalidOperationException("Replaced prompt submitted OTP");
+    }
+    catch (OperationCanceledException) { Check(true, $"{purpose}: stale submission rejected"); }
+
+    attempt.MarkOtpSubmitted(newer);
+    Check(attempt.Stage == LoginStage.OtpSubmitted && attempt.TryBeginOtp(otpPage, 3) is null,
+          $"{purpose}: duplicate DOM after submit ignored");
+    Check(attempt.TryBeginOtpFailure() && !attempt.TryBeginOtpFailure() &&
+          attempt.TryBeginOtp(otpPage, 4) is null, $"{purpose}: error first reserves one notice");
+    attempt.EndOtpFailure();
+    var retry = attempt.TryBeginOtp(otpPage, 4)!;
+    Check(retry.IsRetry && !attempt.TryBeginOtpFailure(), $"{purpose}: retry after notice requires countdown");
+    attempt.MarkOtpSubmitted(retry);
+
+    var early = attempt.TryBeginOtp(otpPage, 5)!;
+    using var retryLifetime = CancellationTokenSource.CreateLinkedTokenSource(early.Token);
+    Check(early.IsRetry && attempt.TryBeginOtpFailure() && early.Token.IsCancellationRequested &&
+          !attempt.TryBeginOtpFailure(), $"{purpose}: reload first still shows failure once");
+    Check(retryLifetime.IsCancellationRequested, $"{purpose}: late error interrupts retry countdown");
+    attempt.ReleaseOtp(early);
+    Check(attempt.Stage == LoginStage.OtpFailureNotice && attempt.TryBeginOtp(otpPage, 5) is null,
+          $"{purpose}: no prompt competing with notice");
+    attempt.EndOtpFailure();
+    var late = attempt.TryBeginOtp(otpPage, 5)!;
+    attempt.ReleaseOtp(early);
+    Check(late.IsRetry && !late.Token.IsCancellationRequested && !attempt.TryBeginOtpFailure(),
+          $"{purpose}: same document can retry after notice without duplicate");
+    attempt.ReleaseOtp(late);
+    var resumed = attempt.TryBeginOtp(otpPage, 6)!;
+    Check(resumed.IsRetry && late.Token.IsCancellationRequested, $"{purpose}: interrupted retry recovers");
+    attempt.MarkOtpSubmitted(resumed);
+    Check(attempt.TryBeginOtpFailure(), $"{purpose}: subsequent submission gets a fresh notice");
+    attempt.EndOtpFailure();
+    Check(attempt.TryBeginOtp(new Uri(home, "/member/otpProc.gs"), 7) is null &&
+          attempt.TryBeginOtp(otpPage, 8) is { IsRetry: true },
+          $"{purpose}: notice before DOM waits for OTP form");
+    attempt.CancelOtp();
+    var samePage = attempt.TryBeginOtp(otpPage, 9)!;
+    attempt.MarkOtpSubmitted(samePage);
+    Check(attempt.TryBeginOtpFailure(), $"{purpose}: error without navigation");
+    attempt.EndOtpFailure();
+    var samePageRetry = attempt.TryBeginOtp(otpPage, 9)!;
+    Check(samePageRetry.IsRetry, $"{purpose}: retry on original page");
+    attempt.MarkOtpSubmitted(samePageRetry);
+
+    var canceledLogin = Start();
+    canceledLogin.CheckSession(signedOut, home);
+    canceledLogin.MarkCredentialsSubmitted();
+    var canceledPrompt = canceledLogin.TryBeginOtp(otpPage, 9)!;
+    canceledLogin.CancelOtp();
+    Check(canceledPrompt.Token.IsCancellationRequested && attempt.Stage == LoginStage.OtpSubmitted,
+          $"{purpose}: cancellation stays with owning login");
     Check(attempt.Observe(a, intermediate) == (purpose == LoginPurpose.GameLaunch
         ? LoginNextStep.VerifyMainPage : LoginNextStep.Complete), $"{purpose}: OTP completion off main page");
     Check(attempt.Observe(a, home) == LoginNextStep.Complete, $"{purpose}: verified main page after OTP");
