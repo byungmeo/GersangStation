@@ -18,6 +18,22 @@ public partial class Form_AccountSetting : MaterialForm {
         this.DialogResult = DialogResult.OK;
     }
 
+    private static void ConvertFullWidthAscii(MaterialTextBox2 input) {
+        string text = input.Text;
+        if (!text.AsSpan().ContainsAnyInRange('\uFF01', '\uFF5E')) return;
+
+        int start = input.SelectionStart;
+        int length = input.SelectionLength;
+        input.Text = string.Create(text.Length, text, static (result, source) => {
+            for (int i = 0; i < source.Length; i++) {
+                char c = source[i];
+                result[i] = c is >= '\uFF01' and <= '\uFF5E' ? (char)(c - 0xFEE0) : c;
+            }
+        });
+        input.SelectionStart = start;
+        input.SelectionLength = length;
+    }
+
     private void materialButton_addAccount_Click(object sender, EventArgs e) {
         if (sender.Equals(materialButton_changeAccount)) {
             if (materialListBox1.SelectedIndex == -1) {
@@ -47,7 +63,7 @@ public partial class Form_AccountSetting : MaterialForm {
             Hint = "ID 입력",
             Size = new Size(206, 48),
             Location = new Point(17, 40),
-            ImeMode = ImeMode.NoControl // 전각 반각 오류 방지
+            ImeMode = ImeMode.Disable
         };
         dialog_addAccount.Controls.Add(textBox_id);
 
@@ -58,9 +74,15 @@ public partial class Form_AccountSetting : MaterialForm {
             Location = new Point(17, 100),
             UseSystemPasswordChar = true,
             PasswordChar = '●',
-            ImeMode = ImeMode.NoControl // 전각 반각 오류 방지
+            ImeMode = ImeMode.Disable
         };
         dialog_addAccount.Controls.Add(textBox_pw);
+
+        // 편집 시 기존 계정 정보를 불러온 뒤부터 입력값을 변환합니다.
+        dialog_addAccount.Shown += (_, _) => {
+            textBox_id.TextChanged += (_, _) => ConvertFullWidthAscii(textBox_id);
+            textBox_pw.TextChanged += (_, _) => ConvertFullWidthAscii(textBox_pw);
+        };
 
         //별명 입력
         MaterialTextBox2 textBox_nickname = new MaterialTextBox2() {
