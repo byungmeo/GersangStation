@@ -17,7 +17,8 @@ WebView2는 창의 `BrowserSurface` 안에 계속 붙어 있고 섹션 전환 �
 
 ## 계정 전환
 
-`WebViewManager`는 거상 쿠키를 등록 계정별로 창 수명 동안 메모리에 보관합니다.
+[AccountSessionManager](../../GersangStation.Shared/AccountSessions/AccountSessionManager.cs)는 창 수명 동안 거상 쿠키를 계정별로 메모리에 보관하고 전환 순서와 검증 결과를 관리합니다.
+[WebViewManager](../GersangStation/Services/WebViewManager.AccountSessions.cs)는 WebView2 어댑터를 통해 쿠키와 저장소를 조작하고, 로그인 표시와 복귀할 페이지를 관리합니다.
 웹 페이지 보기와 계정 콤보박스의 명시적 계정 변경은 전환 직전 URL을 다시 열고, 게임 실행은 거상 메인에서 대상 계정을 확인합니다. 페이지 탐색과 새로고침은 로그인 표시를 갱신할 수 있으며 자동 로그인이나 새 실행을 시작하지 않습니다.
 
 계정 전환 중에는 이전 문서를 먼저 벗어나 거상 출처의 사이트 데이터와 쿠키를 정리합니다. 라이브 뒤로·앞으로 목록도 비워 이전 계정 문서가 표시되는 일을 막습니다. 다른 사이트의 쿠키와 저장소, 브라우저의 저장된 방문 기록은 유지합니다. 쿠키 복원 뒤에는 새 공식 페이지의 로그인 표시와 계정 식별자가 함께 확인돼야 그 계정으로 실행을 이어갑니다.

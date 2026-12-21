@@ -2,6 +2,14 @@
 
 UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to this library and its host adapters only. It must not depend on either UI project; hosts choose presentation and logging.
 
+## Account sessions
+
+[AccountSessionManager](AccountSessions/AccountSessionManager.cs) keeps per-account cookie copies in memory for one browser profile. WinUI supplies an [IAccountSessionBrowser](AccountSessions/IAccountSessionBrowser.cs) adapter for WebView2. Keep the manager on the browser thread and serialize switches. The host owns document readiness, cancellation, credentials, OTP, and return navigation.
+
+Only save a confirmed login whose member ID matches the live cookies. An unknown result retries the main page once and preserves saved sessions. A confirmed sign-out invalidates the active account. Call `Forget` when removing an account and `Clear` on profile cleanup or disposal.
+
+Run `dotnet run --file tools/AccountSessionChecks.cs` from the repository root to exercise the policies with an in-memory browser. See the [WinUI browser contract](../GersangStation.WinUI/docs/browser-session.md) for host behavior.
+
 ## Mouse confinement
 
 [MouseConfinementService](MouseConfinement/MouseConfinementService.cs) uses the existing WinUI engine: a low-level mouse hook and a 5ms polling fallback, client-area edge correction, immediate Alt release, re-entry activation, and outside-drag bypass. It never calls `ClipCursor` or changes the game's OS clip ownership.

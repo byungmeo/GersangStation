@@ -1,3 +1,4 @@
+using GersangStation.Shared.AccountSessions;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
@@ -9,7 +10,7 @@ namespace GersangStation.Services;
 
 public sealed partial class WebViewManager
 {
-    public BrowserAddressState AddressState { get; } = new(Url_Gersang_Main);
+    public BrowserAddressState AddressState { get; } = new(GersangSite.MainUrl);
     private ImageSource? _addressFavicon;
     private int _addressFaviconVersion;
     public ImageSource? AddressFavicon

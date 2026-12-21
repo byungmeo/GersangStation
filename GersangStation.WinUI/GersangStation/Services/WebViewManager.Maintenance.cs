@@ -44,7 +44,7 @@ public sealed partial class WebViewManager
         finally
         {
             // Even a partially failed deletion invalidates the old login snapshot.
-            ClearRememberedAccounts();
+            _accounts.Clear();
             _postLoginDestination = null;
             _displayedHtmlContent = null;
             LoggedIn = false;

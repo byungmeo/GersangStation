@@ -1,6 +1,6 @@
 using Microsoft.Web.WebView2.Core;
 using System;
-using System.Diagnostics;
+using GersangStation.Shared.AccountSessions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -8,12 +8,7 @@ namespace GersangStation.Services;
 
 internal sealed partial class BrowserSession
 {
-    private const int MaxAccountPageRedirects = 3;
-    private Uri? _accountNavigationTarget;
-    private ulong? _accountNavigationId;
-    private Func<Uri, bool>? _allowAccountRedirect;
-    private int _remainingAccountPageRedirects;
-    private bool _accountPageMayRedirect;
+    private AccountNavigationPolicy? _accountNavigation;
 
     internal bool IsPreparingAccountSession { get; private set; }
 
@@ -34,35 +29,36 @@ internal sealed partial class BrowserSession
         IsPreparingAccountSession = false;
     }
 
-    internal async Task NavigateForAccountAsync(Uri target, Func<Uri, bool> allowRedirect,
+    internal async Task NavigateForAccountAsync(Uri target,
         CancellationToken cancellationToken)
     {
         var core = GetReadyCore();
-        if (!IsPreparingAccountSession || _accountNavigationTarget is not null)
+        if (!IsPreparingAccountSession || _accountNavigation is not null)
             throw new InvalidOperationException("계정 전환 탐색을 시작할 수 없습니다.");
 
+        var policy = new AccountNavigationPolicy(target);
         bool isWebPage = target.Scheme is "http" or "https";
         var documentReady = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
         ulong? errorPageNavigationId = null;
 
         void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args)
         {
-            if (args.NavigationId != _accountNavigationId)
+            if (args.NavigationId != policy.NavigationId)
                 return;
 
             errorPageNavigationId = args.IsErrorPage ? args.NavigationId : null;
-            _accountPageMayRedirect = !args.IsErrorPage;
+            policy.MayRedirect = !args.IsErrorPage;
         }
 
         void OnDocumentReady(CoreWebView2 sender, CoreWebView2DOMContentLoadedEventArgs args)
         {
-            if (isWebPage && args.NavigationId == _accountNavigationId && args.NavigationId != errorPageNavigationId)
+            if (isWebPage && args.NavigationId == policy.NavigationId && args.NavigationId != errorPageNavigationId)
                 documentReady.TrySetResult(args.NavigationId);
         }
 
         void OnCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
         {
-            if (args.NavigationId != _accountNavigationId)
+            if (args.NavigationId != policy.NavigationId)
                 return;
 
             if (!args.IsSuccess && args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
@@ -82,13 +78,11 @@ internal sealed partial class BrowserSession
             else if (!IsDocumentReady)
             {
                 // A provisional document can complete before its automatic redirect starts.
-                _accountPageMayRedirect = true;
+                policy.MayRedirect = true;
             }
         }
 
-        _accountNavigationTarget = target;
-        _allowAccountRedirect = allowRedirect;
-        _remainingAccountPageRedirects = isWebPage ? MaxAccountPageRedirects : 0;
+        _accountNavigation = policy;
         core.ContentLoading += OnContentLoading;
         core.DOMContentLoaded += OnDocumentReady;
         core.NavigationCompleted += OnCompleted;
@@ -121,10 +115,7 @@ internal sealed partial class BrowserSession
             core.ContentLoading -= OnContentLoading;
             core.DOMContentLoaded -= OnDocumentReady;
             core.NavigationCompleted -= OnCompleted;
-            _accountNavigationTarget = null;
-            _accountNavigationId = null;
-            _allowAccountRedirect = null;
-            _accountPageMayRedirect = false;
+            _accountNavigation = null;
         }
     }
 
@@ -136,33 +127,6 @@ internal sealed partial class BrowserSession
         core.NavigateWithWebResourceRequest(request);
     }
 
-    private bool AcceptAccountNavigation(CoreWebView2NavigationStartingEventArgs args)
-    {
-        if (_accountNavigationTarget is null || !Uri.TryCreate(args.Uri, UriKind.Absolute, out Uri? uri))
-            return false;
-
-        if (_accountNavigationId is ulong id)
-        {
-            if (id == args.NavigationId)
-                return uri == _accountNavigationTarget || _allowAccountRedirect!(uri);
-
-            // Only follow automatic site navigation from a provisional account document.
-            if (!_accountPageMayRedirect || IsDocumentReady || args.IsUserInitiated
-                || _remainingAccountPageRedirects == 0 || !_allowAccountRedirect!(uri))
-                return false;
-
-            --_remainingAccountPageRedirects;
-            _accountPageMayRedirect = false;
-            Debug.WriteLine($"[BrowserSession] Account page redirected: {id} -> {args.NavigationId}.");
-            _accountNavigationId = args.NavigationId;
-            return true;
-        }
-
-        if (uri != _accountNavigationTarget)
-            return false;
-
-        _accountNavigationId = args.NavigationId;
-        return true;
-    }
+    private bool AcceptAccountNavigation(CoreWebView2NavigationStartingEventArgs args) =>
+        _accountNavigation?.Accept(args.Uri, args.NavigationId, args.IsUserInitiated, IsDocumentReady) == true;
 }
-

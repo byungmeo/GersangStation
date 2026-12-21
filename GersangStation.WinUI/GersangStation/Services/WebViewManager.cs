@@ -1,6 +1,8 @@
 #define DEBUGGING
 
 using Core;
+using GersangStation.Shared.AccountSessions;
+using static GersangStation.Shared.AccountSessions.GersangSite;
 using Core.Models;
 using GersangStation.Diagnostics;
 using GersangStation.Main;
@@ -129,9 +131,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private const string Url_Gersang_Main = "https://www.gersang.co.kr";
-    private const string Url_Gersang_Main_Apex = "https://gersang.co.kr";
-    private const string Url_Gersang_Otp = "https://www.gersang.co.kr/member/otp.gs";
     private const string GersangLogoutPath = "/member/logoutProc.gs";
     private const string Url_Gersang_IpBlockedFaq = "https://www.gersang.co.kr/customer/faq_view.gs?str_thread=00&str_sthread=&str_word=IP&cateUid=52&uid=373&page=1";
     private Uri? _pendingNavigationUri;
@@ -146,32 +145,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     private static string InputPwScript(string pw) => $"document.getElementById('GSuserPW').value = {JsonSerializer.Serialize(pw)}";
     private static string InputOtpScript(string otpCode) => $"document.getElementById('GSotpNo').value = {JsonSerializer.Serialize(otpCode)}";
     private static string SocketStartScript(string serverParam) => $"startRetry = setTimeout(\"socketStart('{serverParam}')\", 2000);";
-    private const string DetectAuthenticatedDomStateScript =
-        """
-        (() => {
-            const headerMember = document.querySelector('.top_wrap .member');
-            const hasHeaderLoginLink = !!headerMember?.querySelector('a[href*="/member/login.gs"]');
-            const hasHeaderLogoutLink = !!headerMember?.querySelector('a[href*="logoutProc.gs"]');
-            const hasHeaderMyPageLink = !!headerMember?.querySelector('a[href*="/mypage/information.gs"]');
-
-            return {
-                HasHeaderLoginLink: hasHeaderLoginLink,
-                HasHeaderLogoutLink: hasHeaderLogoutLink,
-                HasHeaderMyPageLink: hasHeaderMyPageLink,
-                LocationHref: window.location.href
-            };
-        })()
-        """;
-
-    private sealed record DomLoginState(
-        bool HasHeaderLoginLink,
-        bool HasHeaderLogoutLink,
-        bool HasHeaderMyPageLink,
-        string? LocationHref)
-    {
-        public bool LooksAuthenticated => HasHeaderLogoutLink || HasHeaderMyPageLink;
-    }
-
     /// <summary>
     /// 예약만 된 게임 시작 세션을 취소하고 WebView 측 시작 상태를 정리합니다.
     /// </summary>
@@ -264,7 +237,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             // 새 문서로 이동해 이전 socketStart 타이머/웹소켓도 폐기합니다.
             if (!IsMaintenanceInProgress && attempt?.PreserveDocumentOnCancel != true && !_disposed && _session.IsReady
                 && _initialization?.IsCompletedSuccessfully == true)
-                _session.Navigate(Url_Gersang_Main);
+                _session.Navigate(MainUrl);
         }
         catch (Exception ex)
         {
@@ -409,36 +382,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private static bool IsGersangHost(string host)
-    {
-        if (string.IsNullOrWhiteSpace(host))
-            return false;
-
-        return host.Equals("gersang.co.kr", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".gersang.co.kr", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsGersangDomain(Uri? uri)
-    {
-        return uri is not null
-            && uri.Scheme == Uri.UriSchemeHttps
-            && IsGersangHost(uri.Host);
-    }
-
-    /// <summary>
-    /// 현재 URI가 거상 공식 메인 페이지인지 확인합니다.
-    /// </summary>
-    private static bool IsGersangMainPage(Uri? uri)
-    {
-        if (!IsGersangDomain(uri))
-            return false;
-
-        string path = uri!.AbsolutePath;
-        return string.IsNullOrEmpty(path)
-            || path == "/"
-            || path.Equals("/main/index.gs", StringComparison.OrdinalIgnoreCase);
-    }
-
     /// <summary>
     /// 로그인 또는 게임 실행 전에 거상 공식 메인 페이지로 이동시킵니다.
     /// </summary>
@@ -446,7 +389,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         Debug.WriteLine($"{reason} 시도 전에 거상 메인 페이지로 이동합니다. CurrentSource: {_webview.Source}");
         _isDisplayingHtmlDocument = false;
-        _session.Navigate(Url_Gersang_Main);
+        _session.Navigate(MainUrl);
     }
 
     public Task<TryLoginResult> TryLogin(string id)
@@ -723,7 +666,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         if (attemptVersion != _launchAttemptVersion || IsPreparingAccountSession)
             return;
         _session.EnsureCurrentDocument(navigationId);
-        ApplySiteSession(site);
+        _accounts.Apply(site);
 
         if (!HasPendingLoginAttempt() || !HasSubmittedLoginCredentials())
             return;
@@ -784,7 +727,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             var cookies = await core.CookieManager.GetCookiesAsync(lookupUri)
                 .AsTask().WaitAsync(_session.OperationToken);
             _session.EnsureCurrentDocument(navigationId);
-            var cookie = cookies.FirstOrDefault(item => IsMemberIdCookie(item)
+            var cookie = cookies.FirstOrDefault(item => IsMemberIdCookie(item.Name)
                 && !string.IsNullOrWhiteSpace(item.Value));
             if (cookie is not null)
                 return cookie.Value;
@@ -812,34 +755,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    /// <summary>
-    /// 현재 위치와 대표 URL을 조합해 memberID 쿠키가 저장될 수 있는 조회 후보를 만듭니다.
-    /// </summary>
-    private static IReadOnlyList<string> BuildCookieLookupUris(string? currentSource)
-    {
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        List<string> candidates = [];
-
-        void Add(string? rawUri)
-        {
-            if (!Uri.TryCreate(rawUri, UriKind.Absolute, out Uri? uri))
-                return;
-
-            if (uri.Scheme != Uri.UriSchemeHttps || !IsGersangHost(uri.Host))
-                return;
-
-            string normalizedUri = uri.GetLeftPart(UriPartial.Path);
-            if (seen.Add(normalizedUri))
-                candidates.Add(normalizedUri);
-        }
-
-        Add(currentSource);
-        Add(Url_Gersang_Main);
-        Add(Url_Gersang_Main_Apex);
-        Add(Url_Gersang_Otp);
-
-        return candidates;
-    }
     #endregion Gersang Homepage Controller
 
 
@@ -931,6 +846,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         _currentWindow = window;
         _session = session;
+        _accounts = new(SetLoginState);
         _webview = session.View;
         _gameStarter = gameStarter;
         _session.Failed += OnSessionFailed;
@@ -943,7 +859,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             return;
         _disposed = true;
         _lifetime.Cancel();
-        ClearRememberedAccounts();
+        _accounts.Clear();
         Debug.WriteLine($"[WebViewManager::Dispose]");
         _session.Failed -= OnSessionFailed;
         CancelPendingGameStart("브라우저 종료");
@@ -992,7 +908,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             SubscribeWebViewEvents();
             SubscribeCoreEvents();
             // 페이지 인스턴스와 무관하게 로그인 세션 동기화를 위한 최초 탐색을 한 번만 시작합니다.
-            if (!IsMaintenanceInProgress) _session.Navigate(Url_Gersang_Main);
+            if (!IsMaintenanceInProgress) _session.Navigate(MainUrl);
         }
         catch
         {
@@ -1014,7 +930,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         LoggedInMemberId = string.Empty;
         CanGoBack = CanGoForward = false;
         _lifetime.Cancel();
-        ClearRememberedAccounts();
+        _accounts.Clear();
         LoggedInChanged?.Invoke(this, EventArgs.Empty);
         Exception failure = _session.FailureNotice;
         // WebView2 콜백 내부에서 모달 UI를 열지 않습니다.
@@ -1199,7 +1115,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
                 CancelPendingGameStart("OTP 입력 취소");
 
             _isDisplayingHtmlDocument = false;
-            _session.Navigate(Url_Gersang_Main);
+            _session.Navigate(MainUrl);
         }
     }
 
@@ -1577,7 +1493,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             if (HasPendingLoginAttempt())
                 FailPendingLogin();
             TryingLogout = true;
-            InvalidateActiveSession();
+            _accounts.InvalidateActiveSession();
             SetLoginState(string.Empty);
         }
 #if DEBUGGING
@@ -1693,7 +1609,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
     internal void GoHome()
     {
-        Navigate(new Uri(Url_Gersang_Main));
+        Navigate(new Uri(MainUrl));
     }
 
     /// <summary>
