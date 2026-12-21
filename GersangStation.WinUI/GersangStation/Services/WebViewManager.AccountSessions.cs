@@ -1,5 +1,5 @@
-using GersangStation.Shared.AccountSessions;
-using static GersangStation.Shared.AccountSessions.GersangSite;
+using GersangStation.Shared.GersangWebsite.AccountSessions;
+using static GersangStation.Shared.GersangWebsite.GersangSite;
 using Microsoft.Web.WebView2.Core;
 using System;
 using System.Collections.Generic;

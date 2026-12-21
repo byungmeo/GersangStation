@@ -2,7 +2,10 @@
 #:property TargetFramework=net10.0-windows10.0.19041.0
 #:property Platform=x64
 #:property PublishAot=false
-using GersangStation.Shared.AccountSessions;
+using System.Text.Json;
+using GersangStation.Shared.GersangWebsite;
+using GersangStation.Shared.GersangWebsite.AccountSessions;
+using GersangStation.Shared.GersangWebsite.Authentication;
 
 static void Check(bool passed, string scenario)
 {
@@ -11,6 +14,53 @@ static void Check(bool passed, string scenario)
 }
 
 var home = new Uri(GersangSite.MainUrl);
+Check(GersangSite.IsGersangMainPage(home) && GersangSite.IsGersangMainPage(new(GersangSite.MainIndexUrl)), "main routes");
+var loginPage = new Uri(home, "/member/login.gs?returnUrl=/member/loginCertUp.gs");
+Check(GersangSite.IsLoginPage(loginPage) && GersangSite.CanSubmitLogin(loginPage) &&
+      !GersangSite.IsPhoneVerificationPage(loginPage), "query does not change page identity");
+Check(GersangSite.IsPhoneVerificationPage(new(home, "/member/loginCertUp.gs?from=login")) &&
+      GersangSite.IsAccountConversionPage(new(home, "/member/convert.gs")) &&
+      GersangSite.IsLogoutPage(new(home, "/member/logoutProc.gs")), "account routes");
+Check(GersangSite.IsOtpPage(new(GersangSite.OtpUrl)) &&
+      !GersangSite.CanSubmitLogin(new(GersangSite.OtpUrl)) &&
+      !GersangSite.CanSubmitLogin(new(home, "/member/LOGIN.gs")) &&
+      !GersangSite.CanSubmitLogin(new("http://www.gersang.co.kr/member/login.gs")) &&
+      !GersangSite.IsLogoutPage(new("https://other.example/member/logoutProc.gs")) &&
+      !GersangSite.IsOtpPage(new("/member/otp.gs", UriKind.Relative)), "submission and route boundaries");
+
+foreach (var (message, expected) in new (string?, LoginFailureReason)[]
+{
+    ("아이디 또는 비밀번호 오류", LoginFailureReason.InvalidCredentials),
+    ("아이디 혹은 비밀번호 오류", LoginFailureReason.InvalidCredentials),
+    ("아이디 또는 패스워드 오류", LoginFailureReason.InvalidCredentials),
+    ("아이디 혹은 패스워드 오류", LoginFailureReason.InvalidCredentials),
+    ("인증번호가 다릅니다.", LoginFailureReason.InvalidOtp),
+    ("잘못된 암호입니다", LoginFailureReason.InvalidOtp),
+    ("연속 5회 오류", LoginFailureReason.PasswordChangeRequired),
+    ("ip 차단 고객센터", LoginFailureReason.IpBlocked),
+    ("5초 후에 재로그인 가능합니다.", LoginFailureReason.RetryBlocked),
+    ("아이디 또는 비밀번호 오류. 5초 후에 재로그인 가능합니다.", LoginFailureReason.RetryBlocked),
+    ("인증번호가 다릅니다. IP 차단 고객센터", LoginFailureReason.InvalidOtp),
+    ("공지사항", LoginFailureReason.Unknown),
+    (null, LoginFailureReason.Unknown)
+})
+    Check(GersangLoginMessage.Classify(message) == expected, $"message: {expected}");
+
+const string sample = "테스트'\"\\\n";
+foreach (var (script, field) in new[]
+{
+    (GersangLoginScripts.InputId(sample), "GSuserID"),
+    (GersangLoginScripts.InputPassword(sample), "GSuserPW"),
+    (GersangLoginScripts.InputOtp(sample), "GSotpNo")
+})
+{
+    string prefix = $"document.getElementById('{field}').value = ";
+    Check(script.StartsWith(prefix, StringComparison.Ordinal) &&
+          JsonSerializer.Deserialize<string>(script[prefix.Length..]) == sample, $"serialized input: {field}");
+}
+Check(GersangLoginScripts.SubmitLogin == "document.getElementById('btn_Login').click()" &&
+      GersangLoginScripts.SubmitOtp == "document.querySelector('form[action=\"otpProc.gs\"]').submit()", "submit actions");
+
 var authenticated = new DomLoginState(false, true, false, null);
 var signedOut = new SiteSession(SiteSessionStatus.SignedOut);
 var unknown = new SiteSession(SiteSessionStatus.Unknown);

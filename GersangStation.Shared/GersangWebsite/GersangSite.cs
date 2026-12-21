@@ -1,10 +1,15 @@
-namespace GersangStation.Shared.AccountSessions;
+namespace GersangStation.Shared.GersangWebsite;
 
 public static class GersangSite
 {
     public const string MainUrl = "https://www.gersang.co.kr";
     public const string ApexUrl = "https://gersang.co.kr";
-    public const string OtpUrl = "https://www.gersang.co.kr/member/otp.gs";
+    private const string MainIndexPath = "/main/index.gs";
+    private const string LoginPath = "/member/login.gs";
+    private const string OtpPath = "/member/otp.gs";
+    public const string MainIndexUrl = MainUrl + MainIndexPath;
+    public const string OtpUrl = MainUrl + OtpPath;
+    public const string IpBlockedFaqUrl = MainUrl + "/customer/faq_view.gs?str_thread=00&str_sthread=&str_word=IP&cateUid=52&uid=373&page=1";
 
     public static bool IsMemberIdCookie(string name) => name.Equals("memberID", StringComparison.OrdinalIgnoreCase);
 
@@ -19,7 +24,7 @@ public static class GersangSite
 
     public static bool IsGersangDomain(Uri? uri)
     {
-        return uri is not null
+        return uri is { IsAbsoluteUri: true }
             && uri.Scheme == Uri.UriSchemeHttps
             && IsGersangHost(uri.Host);
     }
@@ -35,8 +40,27 @@ public static class GersangSite
         string path = uri!.AbsolutePath;
         return string.IsNullOrEmpty(path)
             || path == "/"
-            || path.Equals("/main/index.gs", StringComparison.OrdinalIgnoreCase);
+            || path.Equals(MainIndexPath, StringComparison.OrdinalIgnoreCase);
     }
+
+    public static bool IsLoginPage(Uri? uri) =>
+        IsGersangDomain(uri) && uri!.AbsolutePath.Equals(LoginPath, StringComparison.OrdinalIgnoreCase);
+
+    // Credential submission requires the exact login path, even when observing a sign-out accepts other casing.
+    public static bool CanSubmitLogin(Uri? uri) =>
+        IsGersangMainPage(uri) || (IsGersangDomain(uri) && uri!.AbsolutePath == LoginPath);
+
+    public static bool IsLogoutPage(Uri? uri) =>
+        IsGersangDomain(uri) && uri!.AbsolutePath.Equals("/member/logoutProc.gs", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsOtpPage(Uri? uri) =>
+        IsGersangDomain(uri) && uri!.AbsolutePath == OtpPath;
+
+    public static bool IsPhoneVerificationPage(Uri? uri) =>
+        IsGersangDomain(uri) && uri!.AbsolutePath.Equals("/member/loginCertUp.gs", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsAccountConversionPage(Uri? uri) =>
+        IsGersangDomain(uri) && uri!.AbsolutePath == "/member/convert.gs";
 
     /// <summary>
     /// 현재 위치와 대표 URL을 조합해 memberID 쿠키가 저장될 수 있는 조회 후보를 만듭니다.
@@ -51,7 +75,7 @@ public static class GersangSite
             if (!Uri.TryCreate(rawUri, UriKind.Absolute, out Uri? uri))
                 return;
 
-            if (uri.Scheme != Uri.UriSchemeHttps || !IsGersangHost(uri.Host))
+            if (!IsGersangDomain(uri))
                 return;
 
             string normalizedUri = uri.GetLeftPart(UriPartial.Path);
@@ -66,23 +90,6 @@ public static class GersangSite
 
         return candidates;
     }
-
-    public const string DetectAuthenticatedDomStateScript =
-        """
-        (() => {
-            const headerMember = document.querySelector('.top_wrap .member');
-            const hasHeaderLoginLink = !!headerMember?.querySelector('a[href*="/member/login.gs"]');
-            const hasHeaderLogoutLink = !!headerMember?.querySelector('a[href*="logoutProc.gs"]');
-            const hasHeaderMyPageLink = !!headerMember?.querySelector('a[href*="/mypage/information.gs"]');
-
-            return {
-                HasHeaderLoginLink: hasHeaderLoginLink,
-                HasHeaderLogoutLink: hasHeaderLogoutLink,
-                HasHeaderMyPageLink: hasHeaderMyPageLink,
-                LocationHref: window.location.href
-            };
-        })()
-        """;
 
     public static string CreateStorageResetScript() =>
         $$"""

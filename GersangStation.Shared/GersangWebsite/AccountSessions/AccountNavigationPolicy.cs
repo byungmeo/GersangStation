@@ -1,4 +1,4 @@
-namespace GersangStation.Shared.AccountSessions;
+namespace GersangStation.Shared.GersangWebsite.AccountSessions;
 
 /// <summary>Accepts the requested page and bounded automatic redirects before DOM readiness.</summary>
 public sealed class AccountNavigationPolicy(Uri target)

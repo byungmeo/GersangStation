@@ -2,9 +2,13 @@
 
 UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to this library and its host adapters only. It must not depend on either UI project; hosts choose presentation and logging.
 
-## Account sessions
+## Gersang website
 
-[AccountSessionManager](AccountSessions/AccountSessionManager.cs) keeps per-account cookie copies in memory for one browser profile. WinUI supplies an [IAccountSessionBrowser](AccountSessions/IAccountSessionBrowser.cs) adapter for WebView2. Keep the manager on the browser thread and serialize switches. The host owns document readiness, cancellation, credentials, OTP, and return navigation.
+[GersangSite](GersangWebsite/GersangSite.cs) defines official URLs and matches HTTPS hosts and page paths. [GersangLoginScripts](GersangWebsite/Authentication/GersangLoginScripts.cs) builds login and OTP scripts. [GersangLoginMessage](GersangWebsite/Authentication/GersangLoginMessage.cs) classifies site messages. The host validates the current document, runs scripts and handles prompts.
+
+### Account sessions
+
+[AccountSessionManager](GersangWebsite/AccountSessions/AccountSessionManager.cs) keeps per-account cookie copies in memory for one browser profile. WinUI supplies an [IAccountSessionBrowser](GersangWebsite/AccountSessions/IAccountSessionBrowser.cs) adapter for WebView2. Keep the manager on the browser thread and serialize switches. The host owns document readiness, cancellation, credentials, OTP, and return navigation.
 
 Only save a confirmed login whose member ID matches the live cookies. An unknown result retries the main page once and preserves saved sessions. A confirmed sign-out invalidates the active account. Call `Forget` when removing an account and `Clear` on profile cleanup or disposal.
 

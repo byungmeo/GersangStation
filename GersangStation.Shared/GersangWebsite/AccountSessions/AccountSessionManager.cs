@@ -1,10 +1,12 @@
-namespace GersangStation.Shared.AccountSessions;
+using GersangStation.Shared.GersangWebsite.Authentication;
+
+namespace GersangStation.Shared.GersangWebsite.AccountSessions;
 
 /// <summary>Window-lifetime, in-memory sessions. The host serializes switches on the browser thread.</summary>
 public sealed class AccountSessionManager<TCookie>(Action<string> setLoginState)
 {
     private static readonly Uri Main = new(GersangSite.MainUrl);
-    private static readonly Uri MainIndex = new(Main, "/main/index.gs");
+    private static readonly Uri MainIndex = new(GersangSite.MainIndexUrl);
     private readonly Dictionary<string, TCookie[]> _saved = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _removed = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _origins = new(StringComparer.OrdinalIgnoreCase)

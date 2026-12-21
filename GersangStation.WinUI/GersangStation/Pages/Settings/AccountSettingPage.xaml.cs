@@ -1,5 +1,5 @@
 using Core;
-using GersangStation.Shared.AccountSessions;
+using GersangStation.Shared.GersangWebsite.Authentication;
 using Core.Models;
 using GersangStation;
 using GersangStation.Diagnostics;

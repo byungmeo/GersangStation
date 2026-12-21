@@ -1,4 +1,6 @@
-namespace GersangStation.Shared.AccountSessions;
+using GersangStation.Shared.GersangWebsite.Authentication;
+
+namespace GersangStation.Shared.GersangWebsite.AccountSessions;
 
 public sealed record DomLoginState(
     bool HasHeaderLoginLink,
@@ -17,7 +19,7 @@ public sealed record SiteSession(SiteSessionStatus Status, string? Account = nul
         Status == SiteSessionStatus.Authenticated && LoginIdComparer.EqualsForComparison(Account, account);
 
     public static bool CanObserve(Uri? page) =>
-        GersangSite.IsGersangDomain(page) && page!.AbsolutePath is not ("/member/otp.gs" or "/member/loginCertUp.gs");
+        GersangSite.IsGersangDomain(page) && !GersangSite.IsOtpPage(page) && !GersangSite.IsPhoneVerificationPage(page);
 
     public static SiteSession FromPage(Uri page, DomLoginState? dom, string? memberId)
     {
@@ -28,7 +30,7 @@ public sealed record SiteSession(SiteSessionStatus Status, string? Account = nul
                 ? new(SiteSessionStatus.Unknown)
                 : new(SiteSessionStatus.Authenticated, memberId);
 
-        bool loginPage = page.AbsolutePath.Equals("/member/login.gs", StringComparison.OrdinalIgnoreCase);
+        bool loginPage = GersangSite.IsLoginPage(page);
         return new(loginPage || dom?.HasHeaderLoginLink == true
             ? SiteSessionStatus.SignedOut : SiteSessionStatus.Unknown);
     }

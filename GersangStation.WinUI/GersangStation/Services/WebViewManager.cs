@@ -1,8 +1,9 @@
 #define DEBUGGING
 
 using Core;
-using GersangStation.Shared.AccountSessions;
-using static GersangStation.Shared.AccountSessions.GersangSite;
+using GersangStation.Shared.GersangWebsite.AccountSessions;
+using GersangStation.Shared.GersangWebsite.Authentication;
+using static GersangStation.Shared.GersangWebsite.GersangSite;
 using Core.Models;
 using GersangStation.Diagnostics;
 using GersangStation.Main;
@@ -131,19 +132,12 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private const string GersangLogoutPath = "/member/logoutProc.gs";
-    private const string Url_Gersang_IpBlockedFaq = "https://www.gersang.co.kr/customer/faq_view.gs?str_thread=00&str_sthread=&str_word=IP&cateUid=52&uid=373&page=1";
     private Uri? _pendingNavigationUri;
     private string? _pendingHtmlContent;
     private bool _initialHomeNavigationCompleted;
     private bool _isDisplayingHtmlDocument;
     private DateTimeOffset _lastWindowActivationRefreshAt = DateTimeOffset.MinValue;
 
-    private const string TryLoginScript = $"document.getElementById('btn_Login').click()";
-    private const string SubmitOtpScript = $"document.querySelector('form[action=\"otpProc.gs\"]').submit()";
-    private static string InputIdScript(string id) => $"document.getElementById('GSuserID').value = {JsonSerializer.Serialize(id)}";
-    private static string InputPwScript(string pw) => $"document.getElementById('GSuserPW').value = {JsonSerializer.Serialize(pw)}";
-    private static string InputOtpScript(string otpCode) => $"document.getElementById('GSotpNo').value = {JsonSerializer.Serialize(otpCode)}";
     private static string SocketStartScript(string serverParam) => $"startRetry = setTimeout(\"socketStart('{serverParam}')\", 2000);";
     /// <summary>
     /// 예약만 된 게임 시작 세션을 취소하고 WebView 측 시작 상태를 정리합니다.
@@ -443,8 +437,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         EnsureLaunchAttempt(launchAttempt);
         _lastCredentialVaultException = null;
-        if (!IsGersangDomain(_webview.Source) || !_session.IsDocumentReady
-            || (!IsGersangMainPage(_webview.Source) && _webview.Source!.AbsolutePath != "/member/login.gs"))
+        if (!_session.IsDocumentReady || !CanSubmitLogin(_webview.Source))
             return TryLoginResult.SessionUnverified;
 
         PasswordVaultHelper.PasswordVaultReadResult password = PasswordVaultHelper.TryGetPassword(id);
@@ -458,14 +451,14 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         BeginLoginAttempt(id);
         ulong navigationId = _session.NavigationId;
-        await _session.ExecuteScriptAsync(InputIdScript(id));
+        await _session.ExecuteScriptAsync(GersangLoginScripts.InputId(id));
         _session.EnsureCurrentDocument(navigationId);
         EnsureLaunchAttempt(launchAttempt);
-        await _session.ExecuteScriptAsync(InputPwScript(password.Password));
+        await _session.ExecuteScriptAsync(GersangLoginScripts.InputPassword(password.Password));
         _session.EnsureCurrentDocument(navigationId);
         EnsureLaunchAttempt(launchAttempt);
         MarkLoginCredentialsSubmitted();
-        await _session.ExecuteScriptAsync(TryLoginScript);
+        await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitLogin);
         return TryLoginResult.Success;
     }
 
@@ -742,7 +735,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     {
         try
         {
-            string scriptResult = await _session.ExecuteScriptAsync(DetectAuthenticatedDomStateScript);
+            string scriptResult = await _session.ExecuteScriptAsync(GersangLoginScripts.DetectLoginState);
             if (string.IsNullOrWhiteSpace(scriptResult) || string.Equals(scriptResult, "null", StringComparison.Ordinal))
                 return null;
 
@@ -1089,10 +1082,10 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         _session.EnsureCurrentDocument(navigationId);
         if (result == ContentDialogResult.Primary)
         {
-            await _session.ExecuteScriptAsync(InputOtpScript(dlg.Code));
+            await _session.ExecuteScriptAsync(GersangLoginScripts.InputOtp(dlg.Code));
             _session.EnsureCurrentDocument(navigationId);
             EnsureLaunchAttempt(attempt);
-            await _session.ExecuteScriptAsync(SubmitOtpScript);
+            await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitOtp);
         }
         else if (result == ContentDialogResult.Secondary)
         {
@@ -1118,34 +1111,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             _session.Navigate(MainUrl);
         }
     }
-
-    private static bool IsCredentialFailureMessage(string message)
-        => !string.IsNullOrWhiteSpace(message)
-            && (message.Contains("아이디 또는 비밀번호 오류", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("아이디 또는 패스워드 오류", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("아이디 혹은 비밀번호 오류", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("아이디 혹은 패스워드 오류", StringComparison.OrdinalIgnoreCase));
-
-    private static bool IsPasswordChangeRequiredMessage(string message)
-        => !string.IsNullOrWhiteSpace(message)
-            && message.Contains("연속", StringComparison.OrdinalIgnoreCase)
-            && message.Contains("5회", StringComparison.OrdinalIgnoreCase)
-            && message.Contains("오류", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsIpBlockedMessage(string message)
-        => !string.IsNullOrWhiteSpace(message)
-            && message.Contains("IP", StringComparison.OrdinalIgnoreCase)
-            && message.Contains("차단", StringComparison.OrdinalIgnoreCase)
-            && message.Contains("고객센터", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsRetryBlockedMessage(string message)
-        => !string.IsNullOrWhiteSpace(message)
-            && message.Contains("5초 후에 재로그인 가능합니다", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsOtpFailureMessage(string message)
-        => !string.IsNullOrWhiteSpace(message)
-            && (message.Contains("인증번호가 다릅니다", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("잘못된 암호입니다", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// OTP 오류 안내를 먼저 보여준 뒤 재입력 다이얼로그로 이어집니다.
@@ -1213,11 +1178,11 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         {
             if (_currentWindow is MainWindow mainWindow)
             {
-                mainWindow.NavigateToWebViewPage(Url_Gersang_IpBlockedFaq);
+                mainWindow.NavigateToWebViewPage(IpBlockedFaqUrl);
                 return Task.CompletedTask;
             }
 
-            Navigate(new Uri(Url_Gersang_IpBlockedFaq));
+            Navigate(new Uri(IpBlockedFaqUrl));
             return Task.CompletedTask;
         }, "WebViewManager.IpBlockedFaqNavigation");
     }
@@ -1337,7 +1302,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 #endif
         int attemptVersion = _launchAttemptVersion;
         if (HasPendingLoginAttempt() && HasSubmittedLoginCredentials()
-            && IsGersangDomain(_webview.Source) && _webview.Source!.AbsolutePath == "/member/otp.gs")
+            && IsOtpPage(_webview.Source))
         {
             GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
             await _webview!.DispatcherQueue.RunOrEnqueueAsync(() => ShowOtpDialogAsync(false, attempt));
@@ -1355,20 +1320,19 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         if (Uri.TryCreate(sender.Source, UriKind.Absolute, out Uri? currentUri))
         {
-            string absoluteUri = currentUri.AbsoluteUri;
             if (currentUri.Scheme != "about")
             {
                 _isDisplayingHtmlDocument = false;
                 _displayedHtmlContent = null;
             }
 
-            if (IsGersangDomain(currentUri) && currentUri.AbsolutePath == "/member/convert.gs")
+            if (IsAccountConversionPage(currentUri))
             {
                 NavigateToGersangMain("계정 전환 페이지");
                 return;
             }
 
-            if (IsGersangDomain(currentUri) && absoluteUri.Contains("loginCertUp.gs", StringComparison.OrdinalIgnoreCase))
+            if (IsPhoneVerificationPage(currentUri))
             {
                 ShowPhoneVerificationGuide();
                 return;
@@ -1437,20 +1401,16 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 #endif
 
         string message = args.Message ?? string.Empty;
-        bool isOtpFailure = IsOtpFailureMessage(message);
-        bool isCredentialFailure = IsCredentialFailureMessage(message);
-        bool isPasswordChangeRequired = IsPasswordChangeRequiredMessage(message);
-        bool isIpBlocked = IsIpBlockedMessage(message);
-        bool isRetryBlocked = IsRetryBlockedMessage(message);
+        LoginFailureReason failure = GersangLoginMessage.Classify(message);
 
-        if (isOtpFailure)
+        if (failure == LoginFailureReason.InvalidOtp)
         {
             args.Accept();
             QueueOtpFailureRecovery(message);
             return;
         }
 
-        if (isIpBlocked)
+        if (failure == LoginFailureReason.IpBlocked)
         {
             args.Accept();
             CancelLaunchAttemptWithRetryCooldown(message);
@@ -1458,12 +1418,12 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             return;
         }
 
-        if (isCredentialFailure || isPasswordChangeRequired || isRetryBlocked)
+        if (failure is LoginFailureReason.InvalidCredentials or LoginFailureReason.PasswordChangeRequired or LoginFailureReason.RetryBlocked)
         {
             GameLaunchAttempt? failedAttempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
             args.Accept();
             CancelLaunchAttemptWithRetryCooldown(message);
-            QueueLoginFailureNotice(message, failedAttempt, isRetryBlocked);
+            QueueLoginFailureNotice(message, failedAttempt, failure == LoginFailureReason.RetryBlocked);
             return;
         }
 
@@ -1487,8 +1447,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         AddressState.Begin(args.NavigationId, args.Uri);
         if (IsMaintenanceInProgress || IsPreparingAccountSession) return;
 
-        if (Uri.TryCreate(args.Uri, UriKind.Absolute, out Uri? target) && IsGersangDomain(target)
-            && target.AbsolutePath.Equals(GersangLogoutPath, StringComparison.OrdinalIgnoreCase))
+        if (Uri.TryCreate(args.Uri, UriKind.Absolute, out Uri? target) && IsLogoutPage(target))
         {
             if (HasPendingLoginAttempt())
                 FailPendingLogin();

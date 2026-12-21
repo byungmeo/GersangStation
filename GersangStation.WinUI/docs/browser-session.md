@@ -15,9 +15,13 @@ WebView2는 창의 `BrowserSurface` 안에 계속 붙어 있고 섹션 전환 �
 - `MainWindow.OnClosed`: 페이지 구독 해제 → 매니저 해제 → 세션 해제 → GameStarter 해제.
   트레이 숨김과 섹션 전환은 종료가 아닙니다.
 
+## 홈페이지 인증
+
+[GersangSite](../../GersangStation.Shared/GersangWebsite/GersangSite.cs)가 공식 사이트 경로를 판별하고, [GersangLoginScripts](../../GersangStation.Shared/GersangWebsite/Authentication/GersangLoginScripts.cs)가 로그인 및 OTP 스크립트를 생성합니다. [GersangLoginMessage](../../GersangStation.Shared/GersangWebsite/Authentication/GersangLoginMessage.cs)가 홈페이지 오류 문구를 분류합니다. 문서 유효성 확인과 스크립트 실행, 인증 정보 조회와 사용자 안내는 WinUI가 담당합니다.
+
 ## 계정 전환
 
-[AccountSessionManager](../../GersangStation.Shared/AccountSessions/AccountSessionManager.cs)는 창 수명 동안 거상 쿠키를 계정별로 메모리에 보관하고 전환 순서와 검증 결과를 관리합니다.
+[AccountSessionManager](../../GersangStation.Shared/GersangWebsite/AccountSessions/AccountSessionManager.cs)는 창 수명 동안 거상 쿠키를 계정별로 메모리에 보관하고 전환 순서와 검증 결과를 관리합니다.
 [WebViewManager](../GersangStation/Services/WebViewManager.AccountSessions.cs)는 WebView2 어댑터를 통해 쿠키와 저장소를 조작하고, 로그인 표시와 복귀할 페이지를 관리합니다.
 웹 페이지 보기와 계정 콤보박스의 명시적 계정 변경은 전환 직전 URL을 다시 열고, 게임 실행은 거상 메인에서 대상 계정을 확인합니다. 페이지 탐색과 새로고침은 로그인 표시를 갱신할 수 있으며 자동 로그인이나 새 실행을 시작하지 않습니다.
 

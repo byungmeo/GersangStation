@@ -1,4 +1,4 @@
-namespace GersangStation.Shared.AccountSessions;
+namespace GersangStation.Shared.GersangWebsite.AccountSessions;
 
 /// <summary>Operations on one live browser profile, invoked on its owner thread.</summary>
 public interface IAccountSessionBrowser<TCookie>

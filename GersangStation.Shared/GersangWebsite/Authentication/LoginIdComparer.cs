@@ -1,4 +1,4 @@
-namespace GersangStation.Shared.AccountSessions;
+namespace GersangStation.Shared.GersangWebsite.Authentication;
 
 /// <summary>
 /// 홈페이지 쿠키의 로그인 ID와 앱에 저장된 계정 ID를 같은 규칙으로 비교합니다.

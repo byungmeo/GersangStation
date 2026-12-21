@@ -1,3 +1,4 @@
+using GersangStation.Shared.GersangWebsite;
 using HtmlAgilityPack;
 using System.Diagnostics;
 using System.Globalization;
@@ -75,7 +76,7 @@ public static class GameHomepageCrawler
     }
 
     private const int MaxPagesToScan = 3;
-    private static readonly Uri BaseUri = new("https://www.gersang.co.kr");
+    private static readonly Uri BaseUri = new(GersangSite.MainUrl);
     private static readonly DateOnly PlaceholderEventEndDate = new(2999, 12, 31);
     private static readonly Regex PeriodRegex = new(
         @"\b(?<start>\d{4}-\d{2}-\d{2})\s*~\s*(?<end>\d{4}-\d{2}-\d{2})\b",
@@ -190,7 +191,7 @@ public static class GameHomepageCrawler
     {
         ArgumentNullException.ThrowIfNull(httpClient);
 
-        const string homepageUrl = "https://www.gersang.co.kr";
+        const string homepageUrl = GersangSite.MainUrl;
 
         string html;
         try
@@ -283,10 +284,10 @@ public static class GameHomepageCrawler
     /// 메인 홈페이지 HTML을 내려받습니다.
     /// </summary>
     private static Task<string> GetHomepageHtmlAsync(HttpClient httpClient, CancellationToken ct)
-        => GetHtmlAsync(httpClient, "https://www.gersang.co.kr", ct);
+        => GetHtmlAsync(httpClient, GersangSite.MainUrl, ct);
 
     private static string BuildEventListUrl(int page)
-        => $"https://www.gersang.co.kr/news/event.gs?GSserKey=&page={page}";
+        => $"{GersangSite.MainUrl}/news/event.gs?GSserKey=&page={page}";
 
     /// <summary>
     /// 공통 헤더를 포함해 HTML 문서를 내려받습니다.
