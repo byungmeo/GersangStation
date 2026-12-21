@@ -1,6 +1,6 @@
 using Core;
 using GersangStation.Diagnostics;
-using GersangStation.Shared.Input;
+using GersangStation.Shared.MouseConfinement;
 using Microsoft.UI.Dispatching;
 using System;
 using System.ComponentModel;

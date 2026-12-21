@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows.Switching;
 
 /// <summary>Lets Windows deliver the activation shortcut directly to the selected game window.</summary>
 internal sealed class WindowHotkeySwitcher(IProgress<WindowSwitchDiagnostic>? errors)

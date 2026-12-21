@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows;
 
 public readonly record struct WindowPosition(int X, int Y);
 

@@ -1,5 +1,5 @@
 using Core;
-using GersangStation.Shared.Input;
+using GersangStation.Shared.MouseConfinement;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;

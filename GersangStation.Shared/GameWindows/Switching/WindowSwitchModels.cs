@@ -1,4 +1,4 @@
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows.Switching;
 
 /// <summary>A running client slot and its game process.</summary>
 public readonly record struct WindowSwitchClient(int ClientIndex, int ProcessId);

@@ -1,4 +1,5 @@
-using GersangStation.Shared.Input;
+using GersangStation.Shared.GameWindows;
+using GersangStation.Shared.GameWindows.Placement;
 using Windows.Storage;
 
 namespace Core;

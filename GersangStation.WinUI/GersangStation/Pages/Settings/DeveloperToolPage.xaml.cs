@@ -1,7 +1,7 @@
 using Core;
 using Core.Models;
 using GersangStation.Diagnostics;
-using GersangStation.Shared.Input;
+using GersangStation.Shared.GameWindows.Switching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;

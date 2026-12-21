@@ -1,4 +1,4 @@
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.MouseConfinement;
 
 /// <summary>Signed distances in screen pixels. Positive values move an edge inward.</summary>
 public readonly record struct MouseConfinementOffsets(int Left, int Top, int Right, int Bottom)

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows.Switching;
 
 internal static class GameWindowSwitchNative
 {

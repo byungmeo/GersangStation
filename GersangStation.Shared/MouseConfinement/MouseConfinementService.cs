@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.MouseConfinement;
 
 /// <summary>
 /// Monitors the foreground window and corrects cursor movement at the active Gersang client edges.

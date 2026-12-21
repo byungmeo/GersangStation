@@ -1,5 +1,5 @@
 ﻿using System.Runtime.InteropServices;
-using GersangStation.Shared.Input;
+using GersangStation.Shared.MouseConfinement;
 
 namespace GersangStation.Modules;
 

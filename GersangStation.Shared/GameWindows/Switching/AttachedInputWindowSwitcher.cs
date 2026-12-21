@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows.Switching;
 
 /// <summary>Detects shortcuts with Raw Input and activates the selected window through the foreground input queue.</summary>
 internal sealed class AttachedInputWindowSwitcher : IDisposable

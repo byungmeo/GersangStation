@@ -4,7 +4,7 @@ UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to 
 
 ## Mouse confinement
 
-`Input/MouseConfinementService` uses the existing WinUI engine: a low-level mouse hook and a 5ms polling fallback, client-area edge correction, immediate Alt release, re-entry activation, and outside-drag bypass. It never calls `ClipCursor` or changes the game's OS clip ownership.
+[MouseConfinementService](MouseConfinement/MouseConfinementService.cs) uses the existing WinUI engine: a low-level mouse hook and a 5ms polling fallback, client-area edge correction, immediate Alt release, re-entry activation, and outside-drag bypass. It never calls `ClipCursor` or changes the game's OS clip ownership.
 
 Create it on a thread with a Windows message loop, pass an asynchronous `IProgress<MouseConfinementDiagnostic>` (for example `Progress<T>`), then call `SetEnabled`. Start/stop, compatibility configuration, and disposal belong to that thread. `SetExternalSuspended` is thread-safe so a background game-window switcher can pause correction immediately.
 
@@ -30,9 +30,13 @@ Keep hook callbacks nonblocking and pass input through while state is busy. Do n
 
 Geometry and cursor reads/writes use a consistent per-monitor-aware DPI context. For engine changes, verify both hosts; for adapter-only changes, verify the affected host. Check the actual loaded binary and client edges at the affected DPI, Alt escape, outside/title-bar dragging, foreground changes, and WinForms hotkeys/first-window mode as applicable. Build success alone does not verify cursor behavior.
 
+## Game windows and placement
+
+[GameWindow](GameWindows/GameWindow.cs) provides window lookup for placement and switching, position reads, and move requests. [GameWindowPlacement](GameWindows/Placement/GameWindowPlacement.cs) waits for the game window on launch and uses the latest [per-client settings](GameWindows/Placement/GameWindowPlacementSettings.cs) to request its position.
+
 ## Window switching
 
-`Input/GameWindowSwitchController` uses the host's HWND and Windows message loop. Create and dispose it on the thread that owns the HWND. The host supplies running slots and game PIDs with `SetClients`, selects the method and shortcut bindings with `Configure`, and calls `Tick` on its UI thread while `NeedsTick` is true.
+[GameWindowSwitchController](GameWindows/Switching/GameWindowSwitchController.cs) uses the host's HWND and Windows message loop. Create and dispose it on the thread that owns the HWND. The host supplies running slots and game PIDs with `SetClients`, selects the method and shortcut bindings with `Configure`, and calls `Tick` on its UI thread while `NeedsTick` is true.
 
 A binding with no client index cycles available windows in slot order once two game windows are available. Direct bindings use zero-based slot indices. `SetSuspended` releases active registrations during shortcut capture. `TryCheckHotkey` probes a proposed shortcut for conflicts.
 

@@ -1,5 +1,5 @@
 using Core.Models;
-using GersangStation.Shared.Input;
+using GersangStation.Shared.MouseConfinement;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;

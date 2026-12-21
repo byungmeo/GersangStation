@@ -1,5 +1,5 @@
 using Core.Models;
-using GersangStation.Shared.Input;
+using GersangStation.Shared.GameWindows.Switching;
 using Windows.Storage;
 
 namespace Core;

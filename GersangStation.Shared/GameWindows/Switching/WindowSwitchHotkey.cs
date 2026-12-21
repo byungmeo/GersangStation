@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows.Switching;
 
 [Flags]
 public enum WindowSwitchModifiers

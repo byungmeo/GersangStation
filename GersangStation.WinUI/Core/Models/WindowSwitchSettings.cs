@@ -1,4 +1,4 @@
-using GersangStation.Shared.Input;
+using GersangStation.Shared.GameWindows.Switching;
 
 namespace Core.Models;
 

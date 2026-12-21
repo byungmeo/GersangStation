@@ -1,4 +1,4 @@
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.MouseConfinement;
 
 /// <summary>
 /// Describes a native hook warning or a background failure without choosing host UI or logging policy.

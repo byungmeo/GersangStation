@@ -1,4 +1,4 @@
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows.Placement;
 
 public static class GameWindowPlacement
 {

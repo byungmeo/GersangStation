@@ -1,6 +1,7 @@
 using Core;
 using GersangStation.Diagnostics;
-using GersangStation.Shared.Input;
+using GersangStation.Shared.GameWindows;
+using GersangStation.Shared.GameWindows.Placement;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;

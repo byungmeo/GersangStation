@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace GersangStation.Shared.Input;
+namespace GersangStation.Shared.GameWindows.Switching;
 
 /// <summary>Routes the configured slots and shortcuts to one selected window switcher.</summary>
 public sealed class GameWindowSwitchController : IDisposable
