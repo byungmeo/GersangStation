@@ -228,10 +228,8 @@ public partial class Form_ClientSetting : MaterialForm {
             return;
         }
 
-        using Form_Patcher form_Patcher = new(server);
-
         try {
-            ModalOverlay.ShowDialog(this, form_Patcher);
+            Form_Patcher.Open(this, server);
         } catch(Exception ex) {
             Trace.WriteLine(ex.StackTrace);
         }

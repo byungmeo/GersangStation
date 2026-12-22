@@ -76,6 +76,11 @@ public partial class Form1 : MaterialForm {
 
     public Form1() {
         InitializeComponent();
+        // LinkLabel restores TabStop when the announcement text changes.
+        linkLabel_announcement.TabStop = false;
+        linkLabel_announcement.TabStopChanged += (_, _) => {
+            if (linkLabel_announcement.TabStop) linkLabel_announcement.TabStop = false;
+        };
         SetWebActionsEnabled(false);
         FormClosed += CloseAccountBrowser;
         Activated += RefreshStartupRegistration;
@@ -209,6 +214,7 @@ public partial class Form1 : MaterialForm {
         LoadAccountComboBox();
         LoadShortcut();
         SetToolTip();
+        InitializeGameMonitor();
         CheckAccount();
         LoadClipMouse();
 
@@ -264,7 +270,7 @@ public partial class Form1 : MaterialForm {
     private void LoadAccountComboBox() {
         loadingAccounts = true;
         try { PopulateAccounts(); }
-        finally { loadingAccounts = false; }
+        finally { loadingAccounts = false; RefreshLaunchButtons(); }
     }
 
     private void PopulateAccounts() {
@@ -846,7 +852,9 @@ public partial class Form1 : MaterialForm {
     private void materialComboBox_account_SelectedIndexChanged(object sender, EventArgs e) {
         MaterialComboBox comboBox = (MaterialComboBox)sender;
 
-        if (loadingAccounts || comboBox.SelectedIndex < 0) return;
+        if (loadingAccounts) return;
+        RefreshLaunchButtons();
+        if (comboBox.SelectedIndex < 0) return;
 
         byte current_preset = Byte.Parse(ConfigManager.GetConfig("current_preset"));
         int[] temp = Array.ConvertAll(ConfigManager.GetConfig("current_comboBox_index_preset_" + current_preset).Split(';'), s => int.Parse(s));
@@ -1075,53 +1083,14 @@ public partial class Form1 : MaterialForm {
         return ModalOverlay.ShowDialog(this, dialog_otp) == DialogResult.OK ? textBox_otp.Text : null;
     }
 
-    private async Task GameStartAsync(int slot, Server server, string accountId, CancellationToken token) {
-        string opt = (server == Server.Main) ? "" : (server == Server.Test) ? "test_" : "rnd_";
-        string configKey = $"client_path_{opt}";
+    private async Task GameStartAsync(GameSession session, CancellationToken token) {
+        Server server = session.Slot.Server;
+        string accountId = session.AccountId;
+        string client_path = session.InstallPath;
         string regKey;
         if(server == Server.Main) regKey = "InstallPath";
         else if(server == Server.Test) regKey = "TestPath";
         else regKey = "RNDPath";
-
-        string client_path = ConfigManager.GetConfig(configKey + slot);
-        if(client_path == "") {
-            DialogResult dr = MessageBox.Show(this, "클라이언트 경로가 지정되어 있지 않습니다.\n설정 창으로 이동하시겠습니까?", "경로 미지정", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
-            if(dr == DialogResult.OK) { OpenClientSettingDialog(); }
-            return;
-        }
-
-        if(false == ClientCreator.IsValidPath(this, client_path, slot == 1, server)) return;
-
-        string version_current = VersionChecker.GetCurrentVersion(this, ConfigManager.GetConfig(configKey + '1'));
-        if (version_current.Length == 0) return;
-        string folder = server == Server.Main ? "Gersang_Server" : server == Server.Test ? "Test_Server" : "RnD_Server";
-        string version_latest = await VersionChecker.GetLatestVersionAsync(this, $"https://akgersang.xdn.kinxcdn.com/Gersang/Patch/{folder}/Client_Patch_File/Online/vsn.dat.gsz", token);
-        token.ThrowIfCancellationRequested();
-        if (version_latest.Length == 0) return;
-        if(version_current != version_latest) {
-            DialogResult dr = DialogResult.No;
-            bool update = false;
-            if(!bool.Parse(ConfigManager.GetConfig("is_auto_update"))) {
-                dr = MessageBox.Show(this, "거상 업데이트가 가능합니다! (" + version_current + "->" + version_latest + ")\n프로그램 기능을 사용하여 업데이트 하시겠습니까?\n거상 스테이션은 공식 패치 프로그램보다\n더 빠르게 업데이트 가능합니다.",
-                    "거상 패치", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-            } else {
-                update = true;
-            }
-
-            if(dr == DialogResult.Yes || update == true) {
-                this.BeginInvoke(() => {
-                    using Form_Patcher form_Patcher = new(server);
-
-                    try {
-                        ModalOverlay.ShowDialog(this, form_Patcher);
-                    } catch(Exception ex) {
-                        Trace.WriteLine(ex.StackTrace);
-                    }
-                });
-                return;
-            }
-            Trace.WriteLine("일반 패치를 선택하였습니다.");
-        }
 
         try {
             //해당 클라이언트의 경로를 레지스트리에 등록시킵니다.
@@ -1163,7 +1132,9 @@ public partial class Form1 : MaterialForm {
         if(!CanUseGameLaunchSocket()) return;
 
         string param = (server == Server.Main) ? "main" : (server == Server.Test) ? "test" : "inak";
+        await GameMonitor.CheckPathAsync(client_path, token);
         await VerifyLaunchAccountAsync(accountId, token);
+        token.ThrowIfCancellationRequested();
         var core = webView_main!.CoreWebView2;
         ulong document = accountBrowser!.DocumentId;
         using var starter = Process.Start(new ProcessStartInfo(starterPath))
@@ -1173,7 +1144,12 @@ public partial class Form1 : MaterialForm {
         accountBrowser.EnsureDocument(document, token);
         await VerifyLaunchAccountAsync(accountId, token);
         accountBrowser.EnsureDocument(document, token);
-        await core.ExecuteScriptAsync($"socketStart('{param}')");
+        // Exclude games started while the external starter was getting ready.
+        var baseline = await GameMonitor.CheckPathAsync(client_path, token);
+        accountBrowser.EnsureDocument(document, token);
+        var started = DateTimeOffset.Now;
+        var dispatch = core.ExecuteScriptAsync($"socketStart('{param}')");
+        await gameMonitor!.DiscoverAsync(session, started, baseline, dispatch, token);
     }
 
     private bool CanUseGameLaunchSocket() {
@@ -1238,6 +1214,8 @@ public partial class Form1 : MaterialForm {
 
         try {
             ModalOverlay.ShowDialog(this, dialog_clientSetting);
+            gameMonitor?.LoadPaths();
+            RefreshLaunchButtons();
         } catch(Exception ex) {
             Trace.WriteLine(ex.StackTrace);
         }
@@ -1258,6 +1236,7 @@ public partial class Form1 : MaterialForm {
     private void comboBox_selectServer_SelectedIndexChanged(object sender, EventArgs e) {
         ComboBox comboBox = (ComboBox)sender;
         currentServer = (Server)comboBox.SelectedIndex;
+        RefreshLaunchButtons();
         ConfigManager.SetConfig("current_server", comboBox.SelectedIndex.ToString());
     }
 } //Form1

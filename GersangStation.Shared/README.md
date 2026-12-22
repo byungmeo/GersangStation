@@ -6,7 +6,7 @@ UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to 
 
 [GersangSite](GersangWebsite/GersangSite.cs) defines official URLs and matches HTTPS hosts and page paths. [GersangLoginScripts](GersangWebsite/Authentication/GersangLoginScripts.cs) builds login and OTP scripts. [GersangLoginMessage](GersangWebsite/Authentication/GersangLoginMessage.cs) classifies site messages. The host validates the current document, runs scripts and handles prompts.
 
-[LoginAttempt](GersangWebsite/Authentication/LoginAttempt.cs) tracks one browser or game login. After session preparation, call `CheckSession`. Only a confirmed sign-out on an allowed page permits credential submission. The shared submission methods validate the document between scripts and mark the submission before navigation can start.
+Create a [LoginCoordinator](GersangWebsite/Authentication/LoginCoordinator.cs) per explicit browser or game request. Both hosts call `StartAsync` to prepare the session, then submit credentials only after a confirmed sign-out on an allowed page. The coordinator owns the [LoginAttempt](GersangWebsite/Authentication/LoginAttempt.cs), ignores stale document observations, controls OTP prompts and retries, and completes the request once. Cancellation invalidates pending input. Hosts supply document state, credentials, UI and navigation. Passive observations stay outside this flow.
 
 [LoginFlow](GersangWebsite/Authentication/LoginFlow.cs) follows WinUI's document events. An inconclusive intermediate document returns `Wait` without scheduling a navigation. Only a verified off-main game login with a pending launch requests account preparation. Check request ownership after that await and require the same account on the main page. The flow releases the exact [OTP prompt](GersangWebsite/Authentication/OtpPrompt.cs) after its dialog closes.
 
@@ -20,7 +20,19 @@ For interactive sign-in without a known member ID, use `PrepareNewSessionAsync` 
 
 Only save a confirmed login whose member ID matches the live cookies. An unknown result retries the main page once and preserves saved sessions. A confirmed sign-out invalidates the active account. Call `Forget` when removing an account and `Clear` on profile cleanup or disposal.
 
-Run `dotnet run --file tools/AccountSessionChecks.cs` from the repository root to exercise the policies with an in-memory browser. Run `dotnet run --project tools/WinFormsLoginChecks` for WinForms event handling. See the [WinUI browser contract](../GersangStation.WinUI/docs/browser-session.md) for host behavior.
+Run `dotnet run --file tools/AccountSessionChecks.cs` from the repository root to exercise the policies with an in-memory browser. Run `dotnet run --file tools/LoginCoordinatorChecks.cs` for request transitions and `dotnet run --project tools/WinFormsLoginChecks` for WinForms event handling. See the [WinUI browser contract](../GersangStation.WinUI/docs/browser-session.md) for host behavior.
+
+## Game launch
+
+[GameLaunchValidator](GameLaunch/Validation/GameLaunchValidator.cs) orders installation, process, credential, patch and session checks before login. Managed paths are checked for running games before installation validation, manual paths afterwards. Both hosts check the selected installation again after version lookup and capture a fresh process baseline before dispatch. Hosts own credential storage, version retrieval, dialogs and launcher integration. A known newer server version blocks launch. A failed remote lookup requires an explicit choice to continue.
+
+[GameSessionManager](GameLaunch/Sessions/GameSessionManager.cs) owns reservations, running and detached sessions, process attachment, external discovery and exit handling. Each host supplies its server type and configured installation paths. Shared slots use zero-based indices across servers. WinForms converts its one-based numbers at the boundary and binds a verified account after social login.
+
+[GameProcesses](GameLaunch/GameProcesses.cs) enumerates the current Windows session and matches new games against the pre-launch PID set, start time and executable path when available. External processes require a unique configured path. The same PID or client number cannot be assigned twice across servers. An external process has no inferred account. [LaunchButtonState](GameLaunch/LaunchButtonState.cs) keeps the pending button available for cancellation and disables a running slot.
+
+WinUI retains its [launcher lifecycle](../GersangStation.WinUI/docs/game-launch.md). The [WinForms monitor](../GersangStation.Winform/GersangStation/Modules/GameMonitor.cs) waits for a matching game until detection, cancellation, dispatch failure or shutdown. A delayed script callback does not delay attachment or keep the browser busy once the game starts. Canceling releases the reservation and stops request-specific discovery. It cannot stop the external starter. A game first seen after cancellation is eligible for ordinary external discovery without an inferred account. Only the occupied slot is locked by a running game. Both hosts reject a duplicate account on launch, leaving other slots selectable. WinForms also checks the verified social account after login.
+
+Run `dotnet run --file tools/GameLaunchChecks.cs` to check pre-login validation, matching, session ownership, cancellation, exit and button rules.
 
 ## Mouse confinement
 

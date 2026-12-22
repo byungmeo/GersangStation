@@ -1,4 +1,5 @@
 using Core.Models;
+using GersangStation.Shared.GameLaunch;
 using GersangStation.Diagnostics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -9,90 +10,28 @@ using System.Threading.Tasks;
 
 namespace GersangStation.Services;
 
-public enum GameLaunchPhase { Preparing, Starting, Running, Failed, Canceled, Exited }
-
-/// <summary>한 번의 실행 요청. 선택값과 취소 수명은 페이지/프리셋 변경과 무관합니다.</summary>
-public sealed class GameLaunchAttempt
+public sealed class GameLaunchAttempt(GameServer server, int clientIndex, string accountId, string installPath)
+    : GameLaunchAttempt<GameServer>(server, clientIndex, accountId, installPath)
 {
-    private static long _nextId;
-    private readonly object _gate = new();
-    private readonly CancellationTokenSource _cancellation = new();
-    private GameLaunchPhase _phase = GameLaunchPhase.Preparing;
-
-    public GameLaunchAttempt(GameServer server, int clientIndex, string accountId, string installPath)
-    {
-        Id = Interlocked.Increment(ref _nextId);
-        Server = server;
-        ClientIndex = clientIndex;
-        AccountId = accountId.Trim();
-        InstallPath = installPath;
-        Token = _cancellation.Token;
-    }
-
-    public long Id { get; }
-    public GameServer Server { get; }
-    public int ClientIndex { get; }
-    public string AccountId { get; }
-    public string InstallPath { get; }
-    public CancellationToken Token { get; }
-    public GameLaunchPhase Phase { get { lock (_gate) return _phase; } }
-    public bool IsPending => Phase is GameLaunchPhase.Preparing or GameLaunchPhase.Starting;
-    public string? Reason { get; private set; }
     internal GameLaunchBlock ProcessBlock { get; set; }
     internal bool PreserveDocumentOnCancel { get; set; }
-    internal event EventHandler? Changed;
-
-    internal bool MarkStarting() => Transition(GameLaunchPhase.Starting, null);
-    internal bool MarkRunning() => Transition(GameLaunchPhase.Running, null);
-    internal bool Fail(string reason) => Transition(GameLaunchPhase.Failed, reason);
-    internal bool Cancel(string reason = "사용자 취소") => Transition(GameLaunchPhase.Canceled, reason);
-    internal bool MarkExited() => Transition(GameLaunchPhase.Exited, "게임 종료");
-
-    private bool Transition(GameLaunchPhase phase, string? reason)
-    {
-        lock (_gate)
-        {
-            bool permitted = phase switch
-            {
-                GameLaunchPhase.Starting => _phase == GameLaunchPhase.Preparing,
-                GameLaunchPhase.Running => _phase == GameLaunchPhase.Starting,
-                GameLaunchPhase.Exited => _phase == GameLaunchPhase.Running,
-                _ => _phase is GameLaunchPhase.Preparing or GameLaunchPhase.Starting
-            };
-            if (!permitted) return false;
-            _phase = phase;
-            Reason = reason;
-        }
-
-        // 상태를 먼저 공개합니다. 취소 콜백의 정리가 끝나기 전에도 버튼은 기본 상태입니다.
-        try { Changed?.Invoke(this, EventArgs.Empty); }
-        finally
-        {
-            if (phase is GameLaunchPhase.Failed or GameLaunchPhase.Canceled or GameLaunchPhase.Exited)
-            {
-                try { _cancellation.Cancel(); }
-                finally { _cancellation.Dispose(); }
-            }
-        }
-        return true;
-    }
 }
 
 public sealed class GameLaunchButtonState : INotifyPropertyChanged
 {
-    private bool _busy, _running, _enabled = true;
-    public bool IsBusy => _busy;
-    public bool IsEnabled => _enabled;
-    public Visibility ProgressVisibility => _busy ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility IconVisibility => _busy ? Visibility.Collapsed : Visibility.Visible;
-    public string Glyph => _running ? "\uE8FB" : "\uE768";
-    public string ToolTip => _busy ? "게임 실행 취소" : _running ? "게임 실행 중" : "게임 실행";
+    private LaunchButtonState _state = new(false, false, true);
+    public bool IsBusy => _state.Busy;
+    public bool IsEnabled => _state.Enabled;
+    public Visibility ProgressVisibility => _state.Busy ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility IconVisibility => _state.Busy ? Visibility.Collapsed : Visibility.Visible;
+    public string Glyph => _state.Running ? "\uE8FB" : "\uE768";
+    public string ToolTip => _state.ToolTip;
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    internal void Update(bool busy, bool running, bool enabled)
+    internal void Update(LaunchButtonState state)
     {
-        if ((_busy, _running, _enabled) == (busy, running, enabled)) return;
-        (_busy, _running, _enabled) = (busy, running, enabled);
+        if (_state == state) return;
+        _state = state;
         foreach (string name in new[] { nameof(IsBusy), nameof(IsEnabled), nameof(ProgressVisibility),
             nameof(IconVisibility), nameof(Glyph), nameof(ToolTip) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -187,9 +126,8 @@ public sealed class GameLaunchCoordinator : INotifyPropertyChanged, IDisposable
         for (int i = 0; i < buttons.Length; i++)
         {
             bool running = IsRunning(i);
-            bool busy = !running && _attempts[i]?.IsPending == true;
             bool canStart = !pending && !_browser.IsPreparingAccountSession && !_browser.TryingLogin && !_browser.TryingLogout && _slotEnabled[i];
-            buttons[i].Update(busy, running, !running && !_browser.IsMaintenanceInProgress && (busy || canStart));
+            buttons[i].Update(LaunchButtonState.Resolve(_attempts[i]?.IsPending == true, running, canStart, _browser.IsMaintenanceInProgress));
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanLogin)));
     }

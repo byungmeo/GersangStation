@@ -458,7 +458,52 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
         int clientIndex = attempt.ClientIndex;
         string accountId = attempt.AccountId;
         bool isCopyPaste = settings.MultiClientMode == MultiClientMode.CopyPaste;
-        if (!isCopyPaste && !await EnsureGamePathAvailableAsync(window, attempt)) return false;
+        var failure = await GameLaunchValidator.ValidateAsync(
+            isCopyPaste, () => EnsureInstallationAsync(window, attempt, settings),
+            !string.IsNullOrWhiteSpace(accountId), () => EnsureAccountReadyForLaunch(window, accountId, attempt),
+            async () => !await CheckAndHandleRequiredPatchAsync(window, server, attempt.InstallPath, attempt),
+            () => Task.Run(() => GameLaunchValidator.InspectProcesses(attempt.InstallPath).Block, attempt.Token),
+            () => window.GameStarter.CheckLaunch(clientIndex, accountId), attempt.Token);
+
+        switch (failure)
+        {
+            case GameLaunchFailure.None:
+                return await window.WebViewManager.TryGameStart(accountId, clientIndex, attempt);
+            case GameLaunchFailure.PathAlreadyRunning:
+            case GameLaunchFailure.ProcessLimit:
+                attempt.Fail("게임 프로세스 사전 확인으로 실행 중단");
+                window.ShowGameLaunchProcessBlock(clientIndex, failure == GameLaunchFailure.ProcessLimit
+                    ? GameLaunchBlock.ProcessLimit : GameLaunchBlock.PathAlreadyRunning);
+                return false;
+            case GameLaunchFailure.AccountMissing:
+                attempt.Fail("계정 미선택");
+                window.ShowGameLaunchSettingsNotice(clientIndex, "계정 미선택",
+                    "선택된 계정이 없습니다.",
+                    SettingSection.Account, actionLabel: "계정 설정", actionLeadingText: "아직 계정 추가를 안하셨나요?");
+                return false;
+            case GameLaunchFailure.LaunchInProgress:
+                attempt.Fail("이전 런처 탐색 중");
+                window.ShowGameLaunchWarning(clientIndex, "중복된 게임 실행 요청",
+                    "이미 게임 실행을 시도하고 있습니다. 잠시만 기다려주세요.");
+                return false;
+            case GameLaunchFailure.SessionLimit:
+                attempt.Fail("최대 실행 개수");
+                window.ShowGameLaunchWarning(clientIndex, "게임 실행 불가", "게임이 이미 한 컴퓨터에서 실행할 수 있는 최대 개수만큼 켜져있습니다. 확인하신 뒤 다시 시도해주세요.");
+                return false;
+            case GameLaunchFailure.AccountAlreadyRunning:
+                attempt.Fail("동일 계정 중복");
+                window.ShowGameLaunchWarning(clientIndex, "이미 사용 중인 계정", "동일한 계정으로 다른 클라이언트를 동시에 실행할 수 없습니다.");
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private async Task<bool> EnsureInstallationAsync(MainWindow window, GameLaunchAttempt attempt, ClientSettings settings)
+    {
+        GameServer server = attempt.Server;
+        int clientIndex = attempt.ClientIndex;
+        bool isCopyPaste = settings.MultiClientMode == MultiClientMode.CopyPaste;
         string clientLabel = isCopyPaste ? $"{clientIndex + 1}클라" : "게임";
         string serverLabel = GameServerHelper.GetServerDisplayName(server);
         ClientLaunchAvailability availability = GetClientLaunchAvailability(attempt, settings);
@@ -488,56 +533,8 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
             case ClientLaunchStatus.Running:
                 return false;
         }
-
-        if (isCopyPaste && !await EnsureGamePathAvailableAsync(window, attempt)) return false;
-        if (string.IsNullOrWhiteSpace(accountId))
-        {
-            attempt.Fail("계정 미선택");
-            window.ShowGameLaunchSettingsNotice(clientIndex, "계정 미선택",
-                "선택된 계정이 없습니다.",
-                SettingSection.Account, actionLabel: "계정 설정", actionLeadingText: "아직 계정 추가를 안하셨나요?");
-            return false;
-        }
-        if (!EnsureAccountReadyForLaunch(window, accountId, attempt)) return false;
-        attempt.Token.ThrowIfCancellationRequested();
-        if (await CheckAndHandleRequiredPatchAsync(window, server, attempt.InstallPath, attempt)) return false;
-        if (!await EnsureGamePathAvailableAsync(window, attempt)) return false;
-
-        // 취소된 외부 런처의 늦은 PID를 새 실행 시도로 오인하지 않도록 탐색은 직렬화합니다.
-        if (window.GameStarter.ActiveClients.Any(client => client.State == GameClientState.Starting))
-        {
-            attempt.Fail("이전 런처 탐색 중");
-            window.ShowGameLaunchWarning(clientIndex, "중복된 게임 실행 요청",
-                "이미 게임 실행을 시도하고 있습니다. 잠시만 기다려주세요.");
-            return false;
-        }
-        if (window.GameStarter.ActiveClientCount >= 3)
-        {
-            attempt.Fail("최대 실행 개수");
-            window.ShowGameLaunchWarning(clientIndex, "게임 실행 불가", "게임이 이미 한 컴퓨터에서 실행할 수 있는 최대 개수만큼 켜져있습니다. 확인하신 뒤 다시 시도해주세요.");
-            return false;
-        }
-        if (window.GameStarter.IsAccountActive(accountId))
-        {
-            attempt.Fail("동일 계정 중복");
-            window.ShowGameLaunchWarning(clientIndex, "이미 사용 중인 계정", "동일한 계정으로 다른 클라이언트를 동시에 실행할 수 없습니다.");
-            return false;
-        }
-        return await window.WebViewManager.TryGameStart(accountId, clientIndex, attempt);
+        return true;
     }
-
-    private static async Task<bool> EnsureGamePathAvailableAsync(MainWindow window, GameLaunchAttempt attempt)
-    {
-        GameLaunchBlock block = await Task.Run(() => GameStarter.CheckLaunchPath(attempt.InstallPath), attempt.Token);
-        attempt.Token.ThrowIfCancellationRequested();
-        if (block == GameLaunchBlock.None)
-            return true;
-
-        attempt.Fail("게임 프로세스 사전 확인으로 실행 중단");
-        window.ShowGameLaunchProcessBlock(attempt.ClientIndex, block);
-        return false;
-    }
-
 
     /// <summary>
     /// 복제 클라이언트가 없거나 메인 클라이언트와 불일치할 때 다클라 생성을 제안합니다.
@@ -621,7 +618,7 @@ public sealed partial class StationPage : Page, INotifyPropertyChanged
             return false;
         }
 
-        if (currentVersion >= latestVersion)
+        if (!GameLaunchValidator.RequiresPatch(currentVersion, latestVersion))
             return false;
 
         attempt.Fail("패치 필요");

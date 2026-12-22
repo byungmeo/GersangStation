@@ -5,26 +5,34 @@ using System.Net;
 namespace GersangStation.Modules;
 
 internal class VersionChecker {
-    /// <summary>
-    /// 현재 거상 버전을 반환
-    /// </summary>
-    /// <param name="path_main">거상 경로</param>
-    /// <returns></returns>
+    private static int ReadVersion(string path) {
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(path, "Online", "vsn.dat")));
+        return ~reader.ReadInt32();
+    }
+
+    // Only the patch range is shared. Launch checks still use the selected installation.
+    internal static int? LowestPatchVersion(params string[] paths) {
+        int? lowest = null;
+        foreach (var path in paths) {
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            try {
+                int version = ReadVersion(path);
+                if (version >= 30000 && (lowest == null || version < lowest)) lowest = version;
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+                Trace.WriteLine($"Skipped patch version: {ex.GetType().Name}");
+            }
+        }
+        return lowest;
+    }
+
     public static string GetCurrentVersion(Form owner, string path_main) {
-        //Logger.Log("Log : (" + "*static*_Form_ClientSetting" + ") " + "현재 거상 본클라 버전 확인 시도");
-        string version;
         try {
-            FileStream fs = File.OpenRead(path_main + @"\Online\vsn.dat");
-            BinaryReader br = new BinaryReader(fs);
-            version = (-(br.ReadInt32() + 1)).ToString(); // 1의 보수를 취한 값이 버전
-            fs.Close();
-            br.Close();
+            return ReadVersion(path_main).ToString();
         } catch(Exception e) {
             MessageBox.Show(owner, "현재 거상 버전 확인 중 오류가 발생하였습니다.\n문의해주세요." + e.Message
                 , "거상 경로 확인 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return "";
         }
-        return version;
     }
 
     /// <summary>
@@ -46,18 +54,13 @@ internal class VersionChecker {
 
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(15) };
 
-    public static async Task<string> GetLatestVersionAsync(Form owner, string url, CancellationToken token) {
-        try {
-            byte[] data = await Client.GetByteArrayAsync(url, token);
-            using var archive = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
-            using var reader = new BinaryReader((archive.GetEntry("vsn.dat") ??
-                throw new InvalidDataException("vsn.dat 파일이 없습니다.")).Open());
-            return (~reader.ReadInt32()).ToString();
-        } catch (Exception ex) when (!token.IsCancellationRequested) {
-            MessageBox.Show(owner, "거상 최신 버전 확인 중 오류가 발생하였습니다.\n" + ex.Message,
-                "거상 버전 확인 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return "";
-        }
+    public static async Task<int> GetLatestVersionAsync(string url, CancellationToken token) {
+        byte[] data = await Client.GetByteArrayAsync(url, token);
+        using var archive = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
+        using var reader = new BinaryReader((archive.GetEntry("vsn.dat") ??
+            throw new InvalidDataException("vsn.dat 파일이 없습니다.")).Open());
+        int version = ~reader.ReadInt32();
+        return version > 0 ? version : throw new InvalidDataException("올바른 거상 버전이 아닙니다.");
     }
 
     private static string CheckServerVsn(string url_vsn) {

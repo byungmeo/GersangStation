@@ -76,7 +76,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private LoginAttempt? _loginAttempt;
+    private LoginCoordinator? _loginAttempt;
+    private LoginDocument CurrentLoginDocument() => new(_session.NavigationId, _webview.Source, _session.IsDocumentReady);
     private Exception? _lastCredentialVaultException;
     private bool _tryingLogout = false;
     public bool TryingLogout
@@ -145,13 +146,13 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
     private void ResetLoginAttemptState()
     {
-        LoginAttempt? login = _loginAttempt;
+        LoginCoordinator? login = _loginAttempt;
         _loginAttempt = null;
-        login?.CancelOtp();
+        login?.Cancel();
         TryingLogin = false;
     }
 
-    private void EnsureCurrentLogin(LoginAttempt? login)
+    private void EnsureCurrentLogin(LoginCoordinator? login)
     {
         if (!ReferenceEquals(login, _loginAttempt))
             throw new OperationCanceledException("로그인 요청이 변경되었습니다.");
@@ -271,10 +272,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
 
         await InitializeAsync().WaitAsync(attempt.Token);
-        SiteSession site = await PrepareAccountSessionAsync(id, attempt);
-        EnsureLaunchAttempt(attempt);
-        var login = new LoginAttempt(id, LoginPurpose.GameLaunch);
-        LoginNextStep next = login.CheckSession(site, _webview.Source);
+        var login = new LoginCoordinator(id, LoginPurpose.GameLaunch, CurrentLoginDocument);
+        LoginNextStep next = await login.StartAsync(() => PrepareAccountSessionAsync(id, attempt),
+            () => EnsureLaunchAttempt(attempt));
         TryingGameStart = true;
         TryLoginResult tryLoginResult = next switch
         {
@@ -364,9 +364,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         try
         {
             await InitializeAsync();
-            SiteSession site = await PrepareAccountSessionAsync(id, null);
-            var login = new LoginAttempt(id, LoginPurpose.Browser);
-            LoginNextStep next = login.CheckSession(site, _webview.Source);
+            var login = new LoginCoordinator(id, LoginPurpose.Browser, CurrentLoginDocument);
+            LoginNextStep next = await login.StartAsync(() => PrepareAccountSessionAsync(id, null),
+                _session.OperationToken.ThrowIfCancellationRequested);
             if (next == LoginNextStep.Complete)
             {
                 ReturnToRequestedPage();
@@ -396,7 +396,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         }
     }
 
-    private async Task<TryLoginResult> SubmitLoginCredentialsAsync(LoginAttempt login, GameLaunchAttempt? launchAttempt)
+    private async Task<TryLoginResult> SubmitLoginCredentialsAsync(LoginCoordinator login, GameLaunchAttempt? launchAttempt)
     {
         EnsureLaunchAttempt(launchAttempt);
         string id = login.AccountId;
@@ -618,21 +618,29 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
 
         int attemptVersion = _launchAttemptVersion;
         ulong navigationId = _session.NavigationId;
-        LoginAttempt? login = _loginAttempt;
-        SiteSession site = await ObserveSiteSessionAsync(_session.OperationToken);
-        if (attemptVersion != _launchAttemptVersion || IsPreparingAccountSession || !ReferenceEquals(login, _loginAttempt))
+        var login = _loginAttempt;
+        if (login is null)
+        {
+            var site = await ObserveSiteSessionAsync(_session.OperationToken);
+            if (attemptVersion != _launchAttemptVersion || IsPreparingAccountSession || _loginAttempt != null)
+                return;
+            _session.EnsureCurrentDocument(navigationId);
+            _accounts.Apply(site);
             return;
-        _session.EnsureCurrentDocument(navigationId);
-        _accounts.Apply(site);
-
-        if (login is null || !ReferenceEquals(login, _loginAttempt))
-            return;
+        }
 
         GameLaunchAttempt? pending = TryingGameStart && _launchAttempt is { IsPending: true } ? _launchAttempt : null;
-        LoginNextStep next = await LoginFlow.ResolveAsync(login, site, () => _webview.Source,
+        LoginNextStep next = await login.ObserveAsync(
+            () => ObserveSiteSessionAsync(_session.OperationToken), site =>
+            {
+                _session.EnsureCurrentDocument(navigationId);
+                _accounts.Apply(site);
+            },
             pending is null ? null : () => PrepareAccountSessionAsync(pending.AccountId, pending),
             () =>
             {
+                if (attemptVersion != _launchAttemptVersion || IsPreparingAccountSession)
+                    throw new OperationCanceledException();
                 EnsureLaunchAttempt(pending);
                 EnsureCurrentLogin(login);
             });
@@ -978,10 +986,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         dialog.IsPrimaryButtonEnabled = true;
     }
 
-    private Task ShowOtpPromptAsync(LoginAttempt login, OtpPrompt prompt, GameLaunchAttempt? attempt)
-        => LoginFlow.RunOtpPromptAsync(login, prompt, p => ShowOtpDialogAsync(login, p, attempt));
-
-    private async Task ShowOtpDialogAsync(LoginAttempt? login, OtpPrompt? prompt, GameLaunchAttempt? attempt)
+    private async Task ShowOtpDialogAsync(LoginCoordinator? login, OtpPrompt? prompt, GameLaunchAttempt? attempt)
     {
         EnsureCurrentLogin(login);
         EnsureLaunchAttempt(attempt);
@@ -1061,7 +1066,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// <summary>
     /// OTP 오류 안내를 먼저 보여준 뒤 재입력 다이얼로그로 이어집니다.
     /// </summary>
-    private async Task ShowOtpFailureDialogAsync(string message, LoginAttempt? login, GameLaunchAttempt? attempt)
+    private async Task ShowOtpFailureDialogAsync(string message, LoginCoordinator? login, GameLaunchAttempt? attempt)
     {
         _lifetime.Token.ThrowIfCancellationRequested();
         var dlg = new ContentDialog
@@ -1073,26 +1078,22 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             DefaultButton = ContentDialogButton.Primary
         };
 
-        try
+        void EnsureCurrent()
         {
-            await ShowBrowserDialogAsync(dlg, attempt);
+            EnsureLaunchAttempt(attempt);
+            EnsureCurrentLogin(login);
         }
-        finally
-        {
-            login?.EndOtpFailure();
-        }
-        EnsureLaunchAttempt(attempt);
-        EnsureCurrentLogin(login);
+
         if (login is null)
         {
-            // Preserve the existing manual browser login flow.
+            await ShowBrowserDialogAsync(dlg, attempt);
+            EnsureCurrent();
             await ShowOtpDialogAsync(null, null, attempt);
             return;
         }
 
-        // If the form is still navigating, DOMContentLoaded will request the retry instead.
-        if (_session.IsDocumentReady && login.TryBeginOtp(_webview.Source, _session.NavigationId) is { } prompt)
-            await ShowOtpPromptAsync(login, prompt, attempt);
+        await login.RecoverOtpAsync(() => ShowBrowserDialogAsync(dlg, attempt),
+            prompt => ShowOtpDialogAsync(login, prompt, attempt), EnsureCurrent);
     }
 
     /// <summary>
@@ -1100,7 +1101,7 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
     /// </summary>
     private void QueueOtpFailureRecovery(string message)
     {
-        LoginAttempt? login = _loginAttempt;
+        LoginCoordinator? login = _loginAttempt;
         if (login is not null && !login.TryBeginOtpFailure())
             return;
         GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
@@ -1267,11 +1268,14 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         Debug.WriteLine($"\t- CoreWebView2.StatusBarText: {sender.StatusBarText}");
 #endif
         int attemptVersion = _launchAttemptVersion;
-        if (_loginAttempt is { } login && login.TryBeginOtp(_webview.Source, args.NavigationId) is { } prompt)
+        if (_loginAttempt is { } login)
         {
             GameLaunchAttempt? attempt = _launchAttempt?.IsPending == true ? _launchAttempt : null;
-            await ShowOtpPromptAsync(login, prompt, attempt);
-            return;
+            if (login.TryPromptAsync(prompt => ShowOtpDialogAsync(login, prompt, attempt)) is { } dialog)
+            {
+                await dialog;
+                return;
+            }
         }
 
         if (sender.DocumentTitle.Contains("점검"))

@@ -32,7 +32,20 @@ public partial class Form_Patcher : MaterialForm {
 
     private string Opt => (server == Server.Main) ? "" : (server == Server.Test) ? "test_" : "rnd_";
 
-    public Form_Patcher(Server server) {
+    internal static void Open(Form owner, Server server, int? latest = null) {
+        string key = GameMonitor.PathKey(server);
+        int? current = VersionChecker.LowestPatchVersion(ConfigManager.GetConfig(key + 1),
+            ConfigManager.GetConfig(key + 2), ConfigManager.GetConfig(key + 3));
+        if (current == null) {
+            MessageBox.Show(owner, "버전이 30000 이상인 클라이언트를 찾지 못했습니다. 설치 경로와 버전 파일을 확인해주세요.",
+                "패치 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        using var patcher = new Form_Patcher(server, current.Value, latest);
+        if (!patcher.IsDisposed) ModalOverlay.ShowDialog(owner, patcher);
+    }
+
+    private Form_Patcher(Server server, int current, int? latest) {
         InitializeComponent();
 
         // .NET에서 지원하는 인코딩 공급자를 가져와서 등록 (없으면 euc-kr을 못불러와서 패치 파일 목록 받아올 때 한글이 깨짐)
@@ -48,8 +61,8 @@ public partial class Form_Patcher : MaterialForm {
         path_client_2 = ConfigManager.GetConfig($"client_path_{Opt}2");
         path_client_3 = ConfigManager.GetConfig($"client_path_{Opt}3");
 
-        version_current = VersionChecker.GetCurrentVersion(this, path_main);
-        version_latest = VersionChecker.GetLatestVersion(this, url_vsn);
+        version_current = current.ToString();
+        version_latest = latest?.ToString() ?? VersionChecker.GetLatestVersion(this, url_vsn);
         if(version_current == "" || version_latest == "") {
             this.Close();
             return;
@@ -96,7 +109,11 @@ public partial class Form_Patcher : MaterialForm {
                 return;
         }
 
-        if(ClientCreator.RequiresReinstallForPatch(version_current, version_latest)) {
+        // 다클라 버전을 기준으로 패치해도 본클라에는 항상 파일을 적용합니다.
+        string mainVersion = VersionChecker.GetCurrentVersion(this, path_main);
+        if (mainVersion.Length == 0) return;
+        if (ClientCreator.RequiresReinstallForPatch(version_current, version_latest) ||
+            ClientCreator.RequiresReinstallForPatch(mainVersion, version_latest)) {
             ClientCreator.ShowReinstallRequiredDialog(this,
                 $"현재 설치된 거상 클라이언트 버전이 v{ClientCreator.ReinstallRequiredBoundaryVersion} 미만이고,"
                 + $"\n최신 버전은 v{ClientCreator.ReinstallRequiredBoundaryVersion} 이상입니다."

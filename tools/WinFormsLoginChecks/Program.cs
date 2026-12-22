@@ -19,12 +19,13 @@ var unknown = new SiteSession(SiteSessionStatus.Unknown);
 
 async Task CheckFlowAsync(LoginPurpose purpose, string scenario)
 {
-    var login = new LoginAttempt("A", purpose);
-    login.CheckSession(signedOut, home);
-    login.MarkCredentialsSubmitted();
     LoginRequest flow = null!;
     using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-    var document = new LoginDocument(1, otpPage, true);
+    var document = new LoginDocument(1, home, true);
+    var login = new LoginCoordinator("A", purpose, () => document);
+    await login.StartAsync(() => Task.FromResult(signedOut), lifetime.Token.ThrowIfCancellationRequested);
+    await login.SubmitCredentialsAsync("test", _ => Task.CompletedTask, lifetime.Token.ThrowIfCancellationRequested);
+    document = new(1, otpPage, true);
     int reads = 0, prompts = 0, notices = 0;
     SiteSession? applied = null;
     var host = new LoginHost(
@@ -61,7 +62,7 @@ async Task CheckFlowAsync(LoginPurpose purpose, string scenario)
                 if (!prompt.Token.IsCancellationRequested) throw new Exception("prompt stayed open");
                 return Task.CompletedTask;
             }
-            login.MarkOtpSubmitted(prompt);
+            login.SubmitOtpAsync(prompt, "123456", _ => Task.CompletedTask, lifetime.Token.ThrowIfCancellationRequested).GetAwaiter().GetResult();
             if (scenario == "retry" && prompts == 1)
             {
                 flow.InvalidOtp("retry");
@@ -81,7 +82,7 @@ async Task CheckFlowAsync(LoginPurpose purpose, string scenario)
         },
         message => { notices++; return Task.CompletedTask; });
 
-    using var request = flow = new LoginRequest(login, host, false, lifetime.Token);
+    using var request = flow = new LoginRequest(login, host, lifetime.Token);
     if (scenario.StartsWith("ordinary"))
     {
         document = new(1, home, true);

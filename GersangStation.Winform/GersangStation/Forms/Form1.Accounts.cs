@@ -75,29 +75,41 @@ public partial class Form1 {
 
     private async void RunAccountAction(int slot, bool launch) {
         if (accountBrowser == null || browserLifetime.IsCancellationRequested) return;
+        if (launch && pendingSlot == slot) {
+            if (!gameMonitor!.IsRunning(slot)) launchCancellation?.Cancel();
+            return;
+        }
         if (accountBusy) return;
-        var combo = slot == 1 ? materialComboBox_account_1 : slot == 2 ? materialComboBox_account_2 : materialComboBox_account_3;
-        int index = combo.SelectedIndex - 1;
-        if (index < 0) {
+        var (id, provider) = SelectedMember(slot);
+        if (!launch && id == null && provider == null) {
             MessageBox.Show(this, "계정을 먼저 선택해주세요.", "계정 미선택");
             return;
         }
-
-        string? provider = index >= accountIds.Length ? combo.Text : null;
-        string? id = provider == null ? accountIds[index] : socialMembers.GetValueOrDefault(provider);
         Server server = currentServer;
+        string path = launch ? ConfigManager.GetConfig(GameMonitor.PathKey(server) + slot) : "";
+        if (launch && (gameMonitor == null || gameMonitor.IsRunning(slot))) return;
         Uri? destination = browserWindow != null && !launch ? accountBrowser.Page : null;
-        CancellationToken token = browserLifetime.Token;
+        using var cancellation = launch ? CancellationTokenSource.CreateLinkedTokenSource(browserLifetime.Token) : null;
+        CancellationToken token = cancellation?.Token ?? browserLifetime.Token;
         accountBusy = true;
+        launchCancellation = cancellation;
+        GameSession? session = null;
+        pendingSlot = launch ? slot : 0;
         Logger.Log($"Account request started (launch={launch})");
         try {
+            RefreshLaunchButtons();
+            if (launch) {
+                if (!await ValidateLaunchAsync(server, slot, path, id, provider, token)) return;
+                session = gameMonitor!.Reserve(server, slot, id, path);
+            }
             var purpose = launch ? LoginPurpose.GameLaunch : LoginPurpose.Browser;
             string member = await AuthenticateAsync(accountBrowser, id, provider, purpose, token);
             token.ThrowIfCancellationRequested();
             if (provider != null) socialMembers[provider] = member;
             if (launch) {
                 Logger.Log("Account verified for launch");
-                await GameStartAsync(slot, server, member, token);
+                if (!gameMonitor!.BindAccount(session!, member)) throw new InvalidOperationException("이미 사용 중인 계정입니다.");
+                await GameStartAsync(session!, token);
             } else {
                 bool restore = destination?.Scheme is "http" or "https" && destination != accountBrowser.Page &&
                     !GersangSite.IsLoginPage(destination) && !GersangSite.IsLogoutPage(destination) &&
@@ -105,7 +117,7 @@ public partial class Form1 {
                 ShowBrowser(restore ? destination!.AbsoluteUri : null);
             }
         } catch (OperationCanceledException) {
-            // User canceled OTP/SNS or the document was replaced. Never resume a pending game start.
+            // Canceled launches must not resume after a late WebView callback.
         } catch (Exception ex) {
             if (token.IsCancellationRequested) return;
             Logger.Log($"Account action failed (launch={launch}): {ex.GetType().Name}, 0x{ex.HResult:X8}");
@@ -118,7 +130,11 @@ public partial class Form1 {
             MessageBox.Show(this, message, launch ? "게임 실행 실패" : "홈페이지 로그인 실패",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         } finally {
+            if (session != null) gameMonitor!.Release(session, token.IsCancellationRequested);
+            pendingSlot = 0;
+            launchCancellation = null;
             accountBusy = false;
+            RefreshLaunchButtons();
             Logger.Log("Account request ended");
         }
     }
@@ -126,30 +142,32 @@ public partial class Form1 {
     private async Task<string> AuthenticateAsync(AccountBrowser browser, string? id, string? provider,
         LoginPurpose purpose, CancellationToken token) {
         var sessions = browser.Sessions;
-        SiteSession site = id == null
-            ? await sessions.PrepareNewSessionAsync(browser, token)
-            : await sessions.PrepareAsync(id, browser, token);
-        var login = new LoginAttempt(id ?? provider!, purpose);
-        switch (login.CheckSession(site, browser.Page)) {
-            case LoginNextStep.Complete: return site.Account!;
+        LoginDocument Current() => new(browser.DocumentId, browser.Page, browser.DocumentReady);
+        var login = new LoginCoordinator(id ?? provider!, purpose, Current);
+        var next = await login.StartAsync(() => id == null
+            ? sessions.PrepareNewSessionAsync(browser, token)
+            : sessions.PrepareAsync(id, browser, token), token.ThrowIfCancellationRequested);
+        switch (next) {
+            case LoginNextStep.Complete: return (await login.Completion).Account!;
             case LoginNextStep.SubmitCredentials: break;
             default: throw new InvalidOperationException(Unverified);
         }
 
         var core = webView_main.CoreWebView2;
         var host = new LoginHost(
-            () => new(browser.DocumentId, browser.Page, browser.DocumentReady),
+            Current,
             ObserveAsync, async ct => (await browser.ReadCookiesAsync(ct)).Any(cookie =>
                 GersangSite.IsGersangHost(cookie.Domain.TrimStart('.')) && GersangSite.IsMemberIdCookie(cookie.Name) &&
                 !string.IsNullOrWhiteSpace(cookie.Value) && (id == null || LoginIdComparer.EqualsForComparison(id, cookie.Value))),
             ct => SiteSession.ReadMainAsync(browser.ReadPageAsync, ct),
-            ct => sessions.PrepareAsync(login.AccountId, browser, ct), sessions.Apply,
+            ct => id == null ? SiteSession.ReadMainAsync(browser.ReadPageAsync, ct)
+                : sessions.PrepareAsync(login.AccountId, browser, ct), sessions.Apply,
             prompt => SubmitOtpAsync(browser, login, prompt, token),
             message => {
                 MessageBox.Show(this, message, "OTP 인증 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return Task.CompletedTask;
             });
-        using var flow = new LoginRequest(login, host, id == null, token);
+        using var flow = new LoginRequest(login, host, token);
         void Closed(object? sender, FormClosedEventArgs e) => flow.Cancel();
         void ProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e) {
             if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)
@@ -235,7 +253,7 @@ public partial class Form1 {
                     _ => throw new InvalidOperationException("지원하지 않는 SNS입니다.")
                 };
                 browser.EnsureDocument(doc, token);
-                login.MarkCredentialsSubmitted();
+                login.BeginInteractiveLogin(id == null);
                 await core.ExecuteScriptAsync($"document.getElementById('{button}').click()");
             } else {
                 string password = EncryptionSupporter.Unprotect(ConfigManager.GetConfig(id!));
@@ -264,7 +282,7 @@ public partial class Form1 {
         }
     }
 
-    private async Task SubmitOtpAsync(AccountBrowser browser, LoginAttempt login, OtpPrompt prompt, CancellationToken token) {
+    private async Task SubmitOtpAsync(AccountBrowser browser, LoginCoordinator login, OtpPrompt prompt, CancellationToken token) {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, prompt.Token);
         string? code = ShowOtpDialog(prompt.IsRetry, lifetime.Token);
         prompt.Token.ThrowIfCancellationRequested();

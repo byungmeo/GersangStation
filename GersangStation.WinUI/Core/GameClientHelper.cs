@@ -330,23 +330,7 @@ public static class GameClientHelper
         => ValidateInstallPathCore(server, installPath, allowSymbolDirectory: true);
 
     public static int? FindDuplicateInstallSlot(IReadOnlyList<string> installPaths, int clientIndex)
-    {
-        // Run.exe is present in every valid installation. Its final path also resolves directory aliases.
-        static string? GetLauncherPath(string path) => string.IsNullOrWhiteSpace(path)
-            ? null : GameProcessPaths.NormalizeExecutablePath(Path.Combine(path.Trim(), "Run.exe"));
-
-        string? launcherPath = GetLauncherPath(installPaths[clientIndex]);
-        if (launcherPath is null)
-            return null;
-
-        for (int index = 0; index < installPaths.Count; index++)
-        {
-            if (index != clientIndex && string.Equals(launcherPath, GetLauncherPath(installPaths[index]), StringComparison.OrdinalIgnoreCase))
-                return index;
-        }
-
-        return null;
-    }
+        => GersangStation.Shared.GameLaunch.GameLaunchValidator.FindDuplicateInstallSlot(installPaths, clientIndex);
 
     private static InstallPathValidationResult ValidateInstallPathCore(GameServer? server, string installPath, bool allowSymbolDirectory)
     {

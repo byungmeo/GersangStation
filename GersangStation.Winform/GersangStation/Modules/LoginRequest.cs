@@ -4,8 +4,6 @@ using GersangStation.Shared.GersangWebsite.Authentication;
 
 namespace GersangStation.Modules;
 
-internal readonly record struct LoginDocument(ulong Id, Uri? Page, bool Ready);
-
 /// <summary>All callbacks run on the host's browser thread.</summary>
 internal sealed record LoginHost(
     Func<LoginDocument> Current,
@@ -17,38 +15,28 @@ internal sealed record LoginHost(
     Func<OtpPrompt, Task> PromptAsync,
     Func<string, Task> NotifyInvalidOtpAsync);
 
-internal enum LoginOutcome { Authenticated, Unverified, Failed, TimedOut }
-internal sealed record LoginResult(LoginOutcome Outcome, string? Account = null, string? Message = null);
-
 // WebView callbacks belong to one submission. Never run modal UI inside a WebView callback.
 internal sealed class LoginRequest : IDisposable
 {
-    private readonly LoginAttempt login;
+    private readonly LoginCoordinator login;
     private readonly LoginHost host;
-    private readonly bool discoverMember;
     private readonly CancellationTokenSource lifetime;
     private readonly CancellationToken token;
     private readonly CancellationTokenRegistration registration;
-    private readonly TaskCompletionSource<LoginResult> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private bool verifying;
     private int revision;
 
-    public LoginRequest(LoginAttempt login, LoginHost host, bool discoverMember, CancellationToken cancellation)
+    public LoginRequest(LoginCoordinator login, LoginHost host, CancellationToken cancellation)
     {
         this.login = login;
         this.host = host;
-        this.discoverMember = discoverMember;
         lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         token = lifetime.Token;
-        registration = token.Register(() => {
-            login.CancelOtp();
-            completion.TrySetCanceled(token);
-        });
+        registration = token.Register(login.Cancel);
     }
 
-    public Task<LoginResult> Completion => completion.Task;
+    public Task<LoginResult> Completion => login.Completion;
     public void Cancel() => lifetime.Cancel();
-    public void Failed(string message) => completion.TrySetResult(new(LoginOutcome.Failed, Message: message));
+    public void Failed(string message) => login.Fail(message);
 
     public void Dispose()
     {
@@ -64,37 +52,32 @@ internal sealed class LoginRequest : IDisposable
             await Task.Yield();
             if (!Completion.IsCompleted) await handle();
         }
-        catch (OperationCanceledException) { completion.TrySetCanceled(); }
-        catch (TimeoutException) { completion.TrySetResult(new(LoginOutcome.TimedOut)); }
-        catch (Exception ex) { completion.TrySetException(ex); }
+        catch (OperationCanceledException) { login.Cancel(); }
+        catch (TimeoutException) { login.Timeout(); }
+        catch (Exception ex) { login.Fault(ex); }
     }
 
     public void InvalidOtp(string message)
     {
         if (Completion.IsCompleted || !login.TryBeginOtpFailure()) return;
         revision++;
-        Dispatch(async () =>
+        Dispatch(() => login.RecoverOtpAsync(async () =>
         {
-            try { await host.NotifyInvalidOtpAsync(message); }
-            finally { login.EndOtpFailure(); }
+            await host.NotifyInvalidOtpAsync(message);
             await Task.Yield();
-            token.ThrowIfCancellationRequested();
-            var doc = host.Current();
-            if (doc.Ready && GersangSite.IsOtpPage(doc.Page)) await PromptAsync(doc);
-        });
+        }, PromptAsync, token.ThrowIfCancellationRequested));
     }
 
-    private async Task PromptAsync(LoginDocument doc)
+    private async Task PromptAsync(OtpPrompt prompt)
     {
-        if (login.TryBeginOtp(doc.Page, doc.Id) is not { } prompt) return;
-        await LoginFlow.RunOtpPromptAsync(login, prompt, host.PromptAsync);
+        await host.PromptAsync(prompt);
         if (!Completion.IsCompleted && login.Stage == LoginStage.OtpSubmitted)
-            Submitted(doc.Id);
+            Submitted(prompt.NavigationId);
     }
 
     public void DocumentLoaded(ulong id)
     {
-        if (Completion.IsCompleted || verifying || host.Current().Id != id) return;
+        if (Completion.IsCompleted || login.Preparing || host.Current().Id != id) return;
         int version = ++revision;
         Dispatch(async () =>
         {
@@ -102,41 +85,15 @@ internal sealed class LoginRequest : IDisposable
             if (version != revision || !doc.Ready || doc.Id != id || !GersangSite.IsGersangDomain(doc.Page)) return;
             if (GersangSite.IsOtpPage(doc.Page))
             {
-                await PromptAsync(doc);
+                if (login.TryPromptAsync(PromptAsync) is { } dialog) await dialog;
                 return;
             }
 
-            SiteSession site;
-            try { site = await host.ObserveAsync(id, token); }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested && host.Current() != doc) { return; }
-            if (Completion.IsCompleted || version != revision || host.Current() != doc) return;
-            host.Apply(site);
-            if (discoverMember && site.Status == SiteSessionStatus.Authenticated)
-            {
-                if (login.Purpose == LoginPurpose.GameLaunch && !GersangSite.IsGersangMainPage(doc.Page))
-                    await VerifyLiveAsync(site.Account);
-                else completion.TrySetResult(new(LoginOutcome.Authenticated, site.Account));
-                return;
-            }
-
-            var next = await LoginFlow.ResolveAsync(login, site, () => host.Current().Page, () =>
-            {
-                verifying = true;
-                return host.PrepareLaunchAsync(token);
-            }, token.ThrowIfCancellationRequested);
-            if (Completion.IsCompleted || version != revision) return;
-            switch (next)
-            {
-                case LoginNextStep.Complete:
-                    completion.TrySetResult(new(LoginOutcome.Authenticated, site.Account));
-                    break;
-                case LoginNextStep.Unverified:
-                    completion.TrySetResult(new(LoginOutcome.Unverified));
-                    break;
-                case LoginNextStep.Wait:
-                    Submitted(id);
-                    break;
-            }
+            var next = await login.ObserveAsync(() => host.ObserveAsync(id, token), host.Apply,
+                () => host.PrepareLaunchAsync(token),
+                token.ThrowIfCancellationRequested);
+            if (!Completion.IsCompleted && next == LoginNextStep.Wait && version == revision)
+                Submitted(id);
         });
     }
 
@@ -147,32 +104,12 @@ internal sealed class LoginRequest : IDisposable
         int version = revision;
         Dispatch(async () =>
         {
-            if (verifying || version != revision || login.Stage is not (LoginStage.CredentialsSubmitted or LoginStage.OtpSubmitted)) return;
+            if (login.Preparing || version != revision || login.Stage is not (LoginStage.CredentialsSubmitted or LoginStage.OtpSubmitted)) return;
             var doc = host.Current();
             if (doc.Id != id || !doc.Ready || !GersangSite.IsGersangDomain(doc.Page)) return;
             if (!await host.HasMemberCookieAsync(token)) return;
-            if (Completion.IsCompleted || version != revision || verifying || host.Current() != doc) return;
-            await VerifyLiveAsync(discoverMember ? null : login.AccountId);
+            if (Completion.IsCompleted || version != revision || login.Preparing || !host.Current().IsCurrent(doc.Id)) return;
+            await login.VerifyMainAsync(() => host.ReadMainAsync(token), host.Apply, token.ThrowIfCancellationRequested);
         });
-    }
-
-    private async Task VerifyLiveAsync(string? expected)
-    {
-        verifying = true;
-        var site = await host.ReadMainAsync(token);
-        token.ThrowIfCancellationRequested();
-        var doc = host.Current();
-        if (Completion.IsCompleted) return;
-        if (doc.Ready && GersangSite.IsGersangMainPage(doc.Page) &&
-            site.Status == SiteSessionStatus.Authenticated && (expected == null || site.Matches(expected)))
-        {
-            host.Apply(site);
-            completion.TrySetResult(new(LoginOutcome.Authenticated, site.Account));
-        }
-        else
-        {
-            if (site.Status == SiteSessionStatus.SignedOut) host.Apply(site);
-            completion.TrySetResult(new(LoginOutcome.Unverified));
-        }
     }
 }
