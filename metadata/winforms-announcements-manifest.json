@@ -2,12 +2,12 @@
   "schema_version": 1,
   "product": "winforms",
   "channel": "stable",
-  "generated_at": "2026-11-03T15:14:40Z",
+  "generated_at": "2026-12-22T15:19:00Z",
   "announcement": {
-    "id": "12345",
-    "title": "2026-12-02 업뎃 관련 안내 (수정)",
-    "url": "https://github.com/byungmeo/GersangStation/discussions/200",
-    "published_at": "2026-11-03T15:14:40Z",
+    "id": "23456",
+    "title": "거스 미니 v1.8.0 출시 전 테스트 안내",
+    "url": "https://github.com/byungmeo/GersangStation/discussions/217",
+    "published_at": "2026-12-22T15:19:00Z",
     "show_popup": true
   }
 }
