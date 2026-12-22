@@ -16,11 +16,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Linq;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Foundation;
@@ -418,16 +416,12 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         _loginAttempt = login;
         TryingLogin = true;
         ulong navigationId = _session.NavigationId;
-        await _session.ExecuteScriptAsync(GersangLoginScripts.InputId(id));
-        _session.EnsureCurrentDocument(navigationId);
-        EnsureLaunchAttempt(launchAttempt);
-        EnsureCurrentLogin(login);
-        await _session.ExecuteScriptAsync(GersangLoginScripts.InputPassword(password.Password));
-        _session.EnsureCurrentDocument(navigationId);
-        EnsureLaunchAttempt(launchAttempt);
-        EnsureCurrentLogin(login);
-        login.MarkCredentialsSubmitted();
-        await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitLogin);
+        await login.SubmitCredentialsAsync(password.Password, _session.ExecuteScriptAsync, () =>
+        {
+            _session.EnsureCurrentDocument(navigationId);
+            EnsureLaunchAttempt(launchAttempt);
+            EnsureCurrentLogin(login);
+        });
         return TryLoginResult.Success;
     }
 
@@ -634,13 +628,20 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         if (login is null || !ReferenceEquals(login, _loginAttempt))
             return;
 
-        LoginNextStep next = login.Observe(site, _webview.Source);
+        GameLaunchAttempt? pending = TryingGameStart && _launchAttempt is { IsPending: true } ? _launchAttempt : null;
+        LoginNextStep next = await LoginFlow.ResolveAsync(login, site, () => _webview.Source,
+            pending is null ? null : () => PrepareAccountSessionAsync(pending.AccountId, pending),
+            () =>
+            {
+                EnsureLaunchAttempt(pending);
+                EnsureCurrentLogin(login);
+            });
         if (next == LoginNextStep.Unverified)
         {
             FailPendingLogin();
             return;
         }
-        if (next is not (LoginNextStep.Complete or LoginNextStep.VerifyMainPage))
+        if (next != LoginNextStep.Complete)
             return;
 
         if (login.Purpose == LoginPurpose.Browser)
@@ -650,21 +651,9 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             return;
         }
 
-        if (!TryingGameStart || _launchAttempt is not { IsPending: true } attempt)
-            return;
-        if (next == LoginNextStep.VerifyMainPage)
-        {
-            SiteSession main = await PrepareAccountSessionAsync(attempt.AccountId, attempt);
-            EnsureLaunchAttempt(attempt);
-            EnsureCurrentLogin(login);
-            if (login.Observe(main, _webview.Source) != LoginNextStep.Complete)
-            {
-                FailPendingLogin();
-                return;
-            }
-        }
+        if (pending is null) return;
         ResetLoginAttemptState();
-        await FinishGameStartAsync(attempt);
+        await FinishGameStartAsync(pending);
     }
 
     private void FailPendingLogin()
@@ -681,42 +670,6 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
             ResetLoginAttemptState();
             _postLoginDestination = null;
             QueueLoginFailureNotice(message);
-        }
-    }
-
-    private async Task<string> TryGetLoggedInMemberIdFromCookiesAsync(CoreWebView2 core)
-    {
-        ulong navigationId = _session.NavigationId;
-        foreach (string lookupUri in BuildCookieLookupUris(core.Source))
-        {
-            var cookies = await core.CookieManager.GetCookiesAsync(lookupUri)
-                .AsTask().WaitAsync(_session.OperationToken);
-            _session.EnsureCurrentDocument(navigationId);
-            var cookie = cookies.FirstOrDefault(item => IsMemberIdCookie(item.Name)
-                && !string.IsNullOrWhiteSpace(item.Value));
-            if (cookie is not null)
-                return cookie.Value;
-        }
-        return string.Empty;
-    }
-
-    /// <summary>
-    /// 쿠키가 비어 있을 때 현재 DOM이 인증 완료 상태처럼 보이는지 거칠게 판정합니다.
-    /// </summary>
-    private async Task<DomLoginState?> TryDetectLoggedInFromDomAsync()
-    {
-        try
-        {
-            string scriptResult = await _session.ExecuteScriptAsync(GersangLoginScripts.DetectLoginState);
-            if (string.IsNullOrWhiteSpace(scriptResult) || string.Equals(scriptResult, "null", StringComparison.Ordinal))
-                return null;
-
-            return JsonSerializer.Deserialize<DomLoginState>(scriptResult);
-        }
-        catch (JsonException ex)
-        {
-            Debug.WriteLine($"[WebViewManager] DOM 로그인 판정 JSON 파싱 실패: {ex}");
-            return null;
         }
     }
 
@@ -1025,21 +978,8 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         dialog.IsPrimaryButtonEnabled = true;
     }
 
-    private async Task ShowOtpPromptAsync(LoginAttempt login, OtpPrompt prompt, GameLaunchAttempt? attempt)
-    {
-        try
-        {
-            await ShowOtpDialogAsync(login, prompt, attempt);
-        }
-        catch (OperationCanceledException) when (prompt.Token.IsCancellationRequested)
-        {
-            // A replacement document or a late failure message superseded this prompt.
-        }
-        finally
-        {
-            login.ReleaseOtp(prompt);
-        }
-    }
+    private Task ShowOtpPromptAsync(LoginAttempt login, OtpPrompt prompt, GameLaunchAttempt? attempt)
+        => LoginFlow.RunOtpPromptAsync(login, prompt, p => ShowOtpDialogAsync(login, p, attempt));
 
     private async Task ShowOtpDialogAsync(LoginAttempt? login, OtpPrompt? prompt, GameLaunchAttempt? attempt)
     {
@@ -1078,12 +1018,20 @@ public sealed partial class WebViewManager : IDisposable, INotifyPropertyChanged
         promptToken.ThrowIfCancellationRequested();
         if (result == ContentDialogResult.Primary)
         {
-            await _session.ExecuteScriptAsync(GersangLoginScripts.InputOtp(dlg.Code));
-            _session.EnsureCurrentDocument(navigationId);
-            EnsureLaunchAttempt(attempt);
-            EnsureCurrentLogin(login);
-            if (prompt is not null) login!.MarkOtpSubmitted(prompt);
-            await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitOtp);
+            void EnsureCurrent()
+            {
+                _session.EnsureCurrentDocument(navigationId);
+                EnsureLaunchAttempt(attempt);
+                EnsureCurrentLogin(login);
+            }
+            if (prompt is not null)
+                await login!.SubmitOtpAsync(prompt, dlg.Code, _session.ExecuteScriptAsync, EnsureCurrent);
+            else
+            {
+                await _session.ExecuteScriptAsync(GersangLoginScripts.InputOtp(dlg.Code));
+                EnsureCurrent();
+                await _session.ExecuteScriptAsync(GersangLoginScripts.SubmitOtp);
+            }
         }
         else if (result == ContentDialogResult.Secondary)
         {

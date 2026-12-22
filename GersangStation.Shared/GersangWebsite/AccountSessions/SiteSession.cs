@@ -1,4 +1,5 @@
 using GersangStation.Shared.GersangWebsite.Authentication;
+using System.Text.Json;
 
 namespace GersangStation.Shared.GersangWebsite.AccountSessions;
 
@@ -20,6 +21,44 @@ public sealed record SiteSession(SiteSessionStatus Status, string? Account = nul
 
     public static bool CanObserve(Uri? page) =>
         GersangSite.IsGersangDomain(page) && !GersangSite.IsOtpPage(page) && !GersangSite.IsPhoneVerificationPage(page);
+
+    public static async Task<SiteSession> ObserveAsync(Uri page, Func<string, Task<string>> execute,
+        Func<string, Task<string?>> readMember, Action ensureCurrent)
+    {
+        if (!CanObserve(page)) return new(SiteSessionStatus.Unknown);
+        ensureCurrent();
+        string json = await execute(GersangLoginScripts.DetectLoginState);
+        ensureCurrent();
+        DomLoginState? dom;
+        try { dom = JsonSerializer.Deserialize<DomLoginState>(json); }
+        catch (JsonException) { dom = null; }
+
+        string? member = null;
+        if (dom?.LooksAuthenticated == true)
+        {
+            foreach (string url in GersangSite.BuildCookieLookupUris(page.AbsoluteUri))
+            {
+                member = await readMember(url);
+                ensureCurrent();
+                if (!string.IsNullOrWhiteSpace(member)) break;
+            }
+        }
+        return FromPage(page, dom, member);
+    }
+
+    public static async Task<SiteSession> ReadMainAsync(Func<Uri, CancellationToken, Task<SiteSession>> read,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var site = await read(new Uri(GersangSite.MainUrl), token);
+        token.ThrowIfCancellationRequested();
+        if (site.Status == SiteSessionStatus.Unknown)
+        {
+            site = await read(new Uri(GersangSite.MainIndexUrl), token);
+            token.ThrowIfCancellationRequested();
+        }
+        return site;
+    }
 
     public static SiteSession FromPage(Uri page, DomLoginState? dom, string? memberId)
     {

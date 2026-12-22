@@ -13,28 +13,19 @@ public partial class Form_Browser : Form {
         
         this.webView.Dock = DockStyle.Bottom;
         this.webView.Size = new Size(webView.Width, this.ClientSize.Height - (addressBar.Height + addressBar.Location.Y * 2));
-        this.addressBar.Text = this.webView.Source.ToString();
+        addressBar.Text = webView.CoreWebView2.Source;
         Controls.Add(webView);
-
-        InitializeAsync();
-    }
-    async void InitializeAsync() {
-        webView.WebMessageReceived += WebView_WebMessageReceived;
-
-        string id = await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.chrome.webview.postMessage(window.document.URL);");
-        //string id2 = await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.chrome.webview.addEventListener(\'message\', event => alert(event.data));");
-
-        this.FormClosing += (sender, e) => {
-            webView.CoreWebView2.RemoveScriptToExecuteOnDocumentCreated(id);
-            webView.WebMessageReceived -= WebView_WebMessageReceived;
-            //webView.CoreWebView2.RemoveScriptToExecuteOnDocumentCreated(id2);
-        };
+        webView.CoreWebView2.SourceChanged += BrowserSourceChanged;
     }
 
-    private void WebView_WebMessageReceived(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e) {
-        String uri = e.TryGetWebMessageAsString();
-        addressBar.Text = uri;
-        webView.CoreWebView2.PostWebMessageAsString(uri);
+    private void BrowserSourceChanged(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2SourceChangedEventArgs e) {
+        addressBar.Text = webView.CoreWebView2.Source;
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e) {
+        webView.CoreWebView2.SourceChanged -= BrowserSourceChanged;
+        Controls.Remove(webView);
+        base.OnFormClosed(e);
     }
 
     private void Form_Browser_Resize(object sender, EventArgs e) {

@@ -5,8 +5,6 @@ namespace GersangStation.Shared.GersangWebsite.AccountSessions;
 /// <summary>Window-lifetime, in-memory sessions. The host serializes switches on the browser thread.</summary>
 public sealed class AccountSessionManager<TCookie>(Action<string> setLoginState)
 {
-    private static readonly Uri Main = new(GersangSite.MainUrl);
-    private static readonly Uri MainIndex = new(GersangSite.MainIndexUrl);
     private readonly Dictionary<string, TCookie[]> _saved = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _removed = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _origins = new(StringComparer.OrdinalIgnoreCase)
@@ -42,18 +40,20 @@ public sealed class AccountSessionManager<TCookie>(Action<string> setLoginState)
 
     private async Task<SiteSession> VerifyAsync(IAccountSessionBrowser<TCookie> browser, CancellationToken token)
     {
-        SiteSession site = await browser.ReadPageAsync(Main, token);
-        token.ThrowIfCancellationRequested();
-        if (site.Status == SiteSessionStatus.Unknown)
-        {
-            site = await browser.ReadPageAsync(MainIndex, token);
-            token.ThrowIfCancellationRequested();
-        }
+        SiteSession site = await SiteSession.ReadMainAsync(browser.ReadPageAsync, token);
         Apply(site);
         return site;
     }
 
-    private async Task SwitchAsync(IAccountSessionBrowser<TCookie> browser, string target, CancellationToken token)
+    // A social provider has no known member ID until its interactive sign-in completes.
+    public async Task<SiteSession> PrepareNewSessionAsync(IAccountSessionBrowser<TCookie> browser, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        await SwitchAsync(browser, null, token);
+        return await VerifyAsync(browser, token);
+    }
+
+    private async Task SwitchAsync(IAccountSessionBrowser<TCookie> browser, string? target, CancellationToken token)
     {
         await browser.LeavePageAsync(token);
         bool IsSiteCookie(TCookie cookie) => GersangSite.IsGersangHost(browser.Domain(cookie).TrimStart('.'));
@@ -80,7 +80,7 @@ public sealed class AccountSessionManager<TCookie>(Action<string> setLoginState)
             foreach (var cookie in live.Where(IsSiteCookie))
                 browser.Delete(cookie);
 
-            if (_saved.TryGetValue(target, out var saved))
+            if (target is not null && _saved.TryGetValue(target, out var saved))
             {
                 long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 foreach (var cookie in saved)

@@ -44,6 +44,22 @@ internal class VersionChecker {
         }
     }
 
+    private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    public static async Task<string> GetLatestVersionAsync(Form owner, string url, CancellationToken token) {
+        try {
+            byte[] data = await Client.GetByteArrayAsync(url, token);
+            using var archive = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
+            using var reader = new BinaryReader((archive.GetEntry("vsn.dat") ??
+                throw new InvalidDataException("vsn.dat 파일이 없습니다.")).Open());
+            return (~reader.ReadInt32()).ToString();
+        } catch (Exception ex) when (!token.IsCancellationRequested) {
+            MessageBox.Show(owner, "거상 최신 버전 확인 중 오류가 발생하였습니다.\n" + ex.Message,
+                "거상 버전 확인 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return "";
+        }
+    }
+
     private static string CheckServerVsn(string url_vsn) {
         string version;
         DirectoryInfo binDirectory = new DirectoryInfo(Application.StartupPath + @"\bin");

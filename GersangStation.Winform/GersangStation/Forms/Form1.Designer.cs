@@ -34,18 +34,18 @@
             comboBox_selectServer = new ComboBox();
             linkLabel_announcement = new LinkLabel();
             pictureBox2 = new PictureBox();
-            materialButton_start_3 = new MaterialSkin.Controls.MaterialButton();
-            materialButton_start_2 = new MaterialSkin.Controls.MaterialButton();
+            button_start_3 = new MaterialSkin.Controls.MaterialButton();
+            button_start_2 = new MaterialSkin.Controls.MaterialButton();
             materialButton_shortcut_1 = new MaterialSkin.Controls.MaterialButton();
             materialButton_shortcut_2 = new MaterialSkin.Controls.MaterialButton();
             materialButton_debugging = new MaterialSkin.Controls.MaterialButton();
             materialButton_shortcut_4 = new MaterialSkin.Controls.MaterialButton();
-            materialSwitch_login_1 = new MaterialSkin.Controls.MaterialSwitch();
+            button_browser_1 = new MaterialSkin.Controls.MaterialButton();
             materialButton_shortcut_3 = new MaterialSkin.Controls.MaterialButton();
-            materialButton_start_1 = new MaterialSkin.Controls.MaterialButton();
-            materialSwitch_login_3 = new MaterialSkin.Controls.MaterialSwitch();
+            button_start_1 = new MaterialSkin.Controls.MaterialButton();
+            button_browser_3 = new MaterialSkin.Controls.MaterialButton();
             materialComboBox_account_3 = new MaterialSkin.Controls.MaterialComboBox();
-            materialSwitch_login_2 = new MaterialSkin.Controls.MaterialSwitch();
+            button_browser_2 = new MaterialSkin.Controls.MaterialButton();
             materialComboBox_account_2 = new MaterialSkin.Controls.MaterialComboBox();
             materialComboBox_account_1 = new MaterialSkin.Controls.MaterialComboBox();
             radio_preset_4 = new MaterialSkin.Controls.MaterialRadioButton();
@@ -140,18 +140,18 @@
             tabPage_home.Controls.Add(comboBox_selectServer);
             tabPage_home.Controls.Add(linkLabel_announcement);
             tabPage_home.Controls.Add(pictureBox2);
-            tabPage_home.Controls.Add(materialButton_start_3);
-            tabPage_home.Controls.Add(materialButton_start_2);
+            tabPage_home.Controls.Add(button_start_3);
+            tabPage_home.Controls.Add(button_start_2);
             tabPage_home.Controls.Add(materialButton_shortcut_1);
             tabPage_home.Controls.Add(materialButton_shortcut_2);
             tabPage_home.Controls.Add(materialButton_debugging);
             tabPage_home.Controls.Add(materialButton_shortcut_4);
-            tabPage_home.Controls.Add(materialSwitch_login_1);
+            tabPage_home.Controls.Add(button_browser_1);
             tabPage_home.Controls.Add(materialButton_shortcut_3);
-            tabPage_home.Controls.Add(materialButton_start_1);
-            tabPage_home.Controls.Add(materialSwitch_login_3);
+            tabPage_home.Controls.Add(button_start_1);
+            tabPage_home.Controls.Add(button_browser_3);
             tabPage_home.Controls.Add(materialComboBox_account_3);
-            tabPage_home.Controls.Add(materialSwitch_login_2);
+            tabPage_home.Controls.Add(button_browser_2);
             tabPage_home.Controls.Add(materialComboBox_account_2);
             tabPage_home.Controls.Add(materialComboBox_account_1);
             tabPage_home.Controls.Add(radio_preset_4);
@@ -199,48 +199,48 @@
             pictureBox2.TabIndex = 39;
             pictureBox2.TabStop = false;
             // 
-            // materialButton_start_3
-            // 
-            materialButton_start_3.AutoSize = false;
-            materialButton_start_3.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            materialButton_start_3.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            materialButton_start_3.Depth = 0;
-            materialButton_start_3.HighEmphasis = false;
-            materialButton_start_3.Icon = (Image)resources.GetObject("materialButton_start_3.Icon");
-            materialButton_start_3.Location = new Point(242, 130);
-            materialButton_start_3.Margin = new Padding(4, 6, 4, 6);
-            materialButton_start_3.MouseState = MaterialSkin.MouseState.HOVER;
-            materialButton_start_3.Name = "materialButton_start_3";
-            materialButton_start_3.NoAccentTextColor = Color.Empty;
-            materialButton_start_3.Size = new Size(90, 35);
-            materialButton_start_3.TabIndex = 35;
-            materialButton_start_3.Text = "3클실행";
-            materialButton_start_3.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            materialButton_start_3.UseAccentColor = false;
-            materialButton_start_3.UseVisualStyleBackColor = true;
-            materialButton_start_3.Click += materialButton_start_Click;
-            // 
-            // materialButton_start_2
-            // 
-            materialButton_start_2.AutoSize = false;
-            materialButton_start_2.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            materialButton_start_2.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            materialButton_start_2.Depth = 0;
-            materialButton_start_2.HighEmphasis = false;
-            materialButton_start_2.Icon = (Image)resources.GetObject("materialButton_start_2.Icon");
-            materialButton_start_2.Location = new Point(242, 89);
-            materialButton_start_2.Margin = new Padding(4, 6, 4, 6);
-            materialButton_start_2.MouseState = MaterialSkin.MouseState.HOVER;
-            materialButton_start_2.Name = "materialButton_start_2";
-            materialButton_start_2.NoAccentTextColor = Color.Empty;
-            materialButton_start_2.Size = new Size(90, 35);
-            materialButton_start_2.TabIndex = 26;
-            materialButton_start_2.Text = "2클실행";
-            materialButton_start_2.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            materialButton_start_2.UseAccentColor = false;
-            materialButton_start_2.UseVisualStyleBackColor = true;
-            materialButton_start_2.Click += materialButton_start_Click;
-            // 
+            // button_start_3
+            //
+            button_start_3.AccessibleName = "3클라 게임 실행";
+            button_start_3.AutoSize = false;
+            button_start_3.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button_start_3.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            button_start_3.Depth = 0;
+            button_start_3.HighEmphasis = false;
+            button_start_3.Icon = (Image)resources.GetObject("materialButton_start_3.Icon");
+            button_start_3.Margin = new Padding(4, 6, 4, 6);
+            button_start_3.MouseState = MaterialSkin.MouseState.HOVER;
+            button_start_3.NoAccentTextColor = Color.Empty;
+            button_start_3.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            button_start_3.UseAccentColor = false;
+            button_start_3.UseVisualStyleBackColor = true;
+            button_start_3.Location = new Point(288, 130);
+            button_start_3.Name = "button_start_3";
+            button_start_3.Size = new Size(44, 35);
+            button_start_3.TabIndex = 26;
+            button_start_3.Click += AccountAction_Click;
+            //
+            // button_start_2
+            //
+            button_start_2.AccessibleName = "2클라 게임 실행";
+            button_start_2.AutoSize = false;
+            button_start_2.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button_start_2.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            button_start_2.Depth = 0;
+            button_start_2.HighEmphasis = false;
+            button_start_2.Icon = (Image)resources.GetObject("materialButton_start_2.Icon");
+            button_start_2.Margin = new Padding(4, 6, 4, 6);
+            button_start_2.MouseState = MaterialSkin.MouseState.HOVER;
+            button_start_2.NoAccentTextColor = Color.Empty;
+            button_start_2.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            button_start_2.UseAccentColor = false;
+            button_start_2.UseVisualStyleBackColor = true;
+            button_start_2.Location = new Point(288, 89);
+            button_start_2.Name = "button_start_2";
+            button_start_2.Size = new Size(44, 35);
+            button_start_2.TabIndex = 23;
+            button_start_2.Click += AccountAction_Click;
+            //
             // materialButton_shortcut_1
             // 
             materialButton_shortcut_1.AutoSize = false;
@@ -327,23 +327,27 @@
             materialButton_shortcut_4.UseVisualStyleBackColor = true;
             materialButton_shortcut_4.Click += materialButton_shortcut_Click;
             // 
-            // materialSwitch_login_1
-            // 
-            materialSwitch_login_1.AutoCheck = false;
-            materialSwitch_login_1.AutoSize = true;
-            materialSwitch_login_1.Depth = 0;
-            materialSwitch_login_1.Location = new Point(180, 47);
-            materialSwitch_login_1.Margin = new Padding(0);
-            materialSwitch_login_1.MouseLocation = new Point(-1, -1);
-            materialSwitch_login_1.MouseState = MaterialSkin.MouseState.HOVER;
-            materialSwitch_login_1.Name = "materialSwitch_login_1";
-            materialSwitch_login_1.Ripple = true;
-            materialSwitch_login_1.Size = new Size(58, 37);
-            materialSwitch_login_1.TabIndex = 0;
-            materialSwitch_login_1.Tag = "";
-            materialSwitch_login_1.UseVisualStyleBackColor = true;
-            materialSwitch_login_1.Click += materialSwitch_login_Click;
-            // 
+            // button_browser_1
+            //
+            button_browser_1.AccessibleName = "본클라 웹페이지 보기";
+            button_browser_1.AutoSize = false;
+            button_browser_1.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button_browser_1.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            button_browser_1.Depth = 0;
+            button_browser_1.HighEmphasis = false;
+            button_browser_1.Icon = Properties.Resources.preview;
+            button_browser_1.Margin = new Padding(4, 6, 4, 6);
+            button_browser_1.MouseState = MaterialSkin.MouseState.HOVER;
+            button_browser_1.NoAccentTextColor = Color.Empty;
+            button_browser_1.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            button_browser_1.UseAccentColor = false;
+            button_browser_1.UseVisualStyleBackColor = true;
+            button_browser_1.Location = new Point(236, 48);
+            button_browser_1.Name = "button_browser_1";
+            button_browser_1.Size = new Size(44, 35);
+            button_browser_1.TabIndex = 19;
+            button_browser_1.Click += AccountAction_Click;
+            //
             // materialButton_shortcut_3
             // 
             materialButton_shortcut_3.AutoSize = false;
@@ -366,44 +370,48 @@
             materialButton_shortcut_3.UseVisualStyleBackColor = true;
             materialButton_shortcut_3.Click += materialButton_shortcut_Click;
             // 
-            // materialButton_start_1
-            // 
-            materialButton_start_1.AutoSize = false;
-            materialButton_start_1.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            materialButton_start_1.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            materialButton_start_1.Depth = 0;
-            materialButton_start_1.HighEmphasis = false;
-            materialButton_start_1.Icon = (Image)resources.GetObject("materialButton_start_1.Icon");
-            materialButton_start_1.Location = new Point(242, 48);
-            materialButton_start_1.Margin = new Padding(4, 6, 4, 6);
-            materialButton_start_1.MouseState = MaterialSkin.MouseState.HOVER;
-            materialButton_start_1.Name = "materialButton_start_1";
-            materialButton_start_1.NoAccentTextColor = Color.Empty;
-            materialButton_start_1.Size = new Size(90, 35);
-            materialButton_start_1.TabIndex = 24;
-            materialButton_start_1.Text = "본클실행";
-            materialButton_start_1.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            materialButton_start_1.UseAccentColor = false;
-            materialButton_start_1.UseVisualStyleBackColor = true;
-            materialButton_start_1.Click += materialButton_start_Click;
-            // 
-            // materialSwitch_login_3
-            // 
-            materialSwitch_login_3.AutoCheck = false;
-            materialSwitch_login_3.AutoSize = true;
-            materialSwitch_login_3.Depth = 0;
-            materialSwitch_login_3.Location = new Point(180, 129);
-            materialSwitch_login_3.Margin = new Padding(0);
-            materialSwitch_login_3.MouseLocation = new Point(-1, -1);
-            materialSwitch_login_3.MouseState = MaterialSkin.MouseState.HOVER;
-            materialSwitch_login_3.Name = "materialSwitch_login_3";
-            materialSwitch_login_3.Ripple = true;
-            materialSwitch_login_3.Size = new Size(58, 37);
-            materialSwitch_login_3.TabIndex = 2;
-            materialSwitch_login_3.TabStop = false;
-            materialSwitch_login_3.UseVisualStyleBackColor = true;
-            materialSwitch_login_3.Click += materialSwitch_login_Click;
-            // 
+            // button_start_1
+            //
+            button_start_1.AccessibleName = "본클라 게임 실행";
+            button_start_1.AutoSize = false;
+            button_start_1.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button_start_1.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            button_start_1.Depth = 0;
+            button_start_1.HighEmphasis = false;
+            button_start_1.Icon = (Image)resources.GetObject("materialButton_start_1.Icon");
+            button_start_1.Margin = new Padding(4, 6, 4, 6);
+            button_start_1.MouseState = MaterialSkin.MouseState.HOVER;
+            button_start_1.NoAccentTextColor = Color.Empty;
+            button_start_1.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            button_start_1.UseAccentColor = false;
+            button_start_1.UseVisualStyleBackColor = true;
+            button_start_1.Location = new Point(288, 48);
+            button_start_1.Name = "button_start_1";
+            button_start_1.Size = new Size(44, 35);
+            button_start_1.TabIndex = 20;
+            button_start_1.Click += AccountAction_Click;
+            //
+            // button_browser_3
+            //
+            button_browser_3.AccessibleName = "3클라 웹페이지 보기";
+            button_browser_3.AutoSize = false;
+            button_browser_3.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button_browser_3.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            button_browser_3.Depth = 0;
+            button_browser_3.HighEmphasis = false;
+            button_browser_3.Icon = Properties.Resources.preview;
+            button_browser_3.Margin = new Padding(4, 6, 4, 6);
+            button_browser_3.MouseState = MaterialSkin.MouseState.HOVER;
+            button_browser_3.NoAccentTextColor = Color.Empty;
+            button_browser_3.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            button_browser_3.UseAccentColor = false;
+            button_browser_3.UseVisualStyleBackColor = true;
+            button_browser_3.Location = new Point(236, 130);
+            button_browser_3.Name = "button_browser_3";
+            button_browser_3.Size = new Size(44, 35);
+            button_browser_3.TabIndex = 25;
+            button_browser_3.Click += AccountAction_Click;
+            //
             // materialComboBox_account_3
             // 
             materialComboBox_account_3.AutoResize = false;
@@ -423,30 +431,34 @@
             materialComboBox_account_3.MaxDropDownItems = 4;
             materialComboBox_account_3.MouseState = MaterialSkin.MouseState.OUT;
             materialComboBox_account_3.Name = "materialComboBox_account_3";
-            materialComboBox_account_3.Size = new Size(157, 35);
+            materialComboBox_account_3.Size = new Size(210, 35);
             materialComboBox_account_3.StartIndex = 0;
-            materialComboBox_account_3.TabIndex = 22;
-            materialComboBox_account_3.TabStop = false;
+            materialComboBox_account_3.TabIndex = 24;
+            materialComboBox_account_3.TabStop = true;
             materialComboBox_account_3.UseTallSize = false;
             materialComboBox_account_3.SelectedIndexChanged += materialComboBox_account_SelectedIndexChanged;
             // 
-            // materialSwitch_login_2
-            // 
-            materialSwitch_login_2.AutoCheck = false;
-            materialSwitch_login_2.AutoSize = true;
-            materialSwitch_login_2.Depth = 0;
-            materialSwitch_login_2.Location = new Point(180, 88);
-            materialSwitch_login_2.Margin = new Padding(0);
-            materialSwitch_login_2.MouseLocation = new Point(-1, -1);
-            materialSwitch_login_2.MouseState = MaterialSkin.MouseState.HOVER;
-            materialSwitch_login_2.Name = "materialSwitch_login_2";
-            materialSwitch_login_2.Ripple = true;
-            materialSwitch_login_2.Size = new Size(58, 37);
-            materialSwitch_login_2.TabIndex = 1;
-            materialSwitch_login_2.TabStop = false;
-            materialSwitch_login_2.UseVisualStyleBackColor = true;
-            materialSwitch_login_2.Click += materialSwitch_login_Click;
-            // 
+            // button_browser_2
+            //
+            button_browser_2.AccessibleName = "2클라 웹페이지 보기";
+            button_browser_2.AutoSize = false;
+            button_browser_2.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button_browser_2.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            button_browser_2.Depth = 0;
+            button_browser_2.HighEmphasis = false;
+            button_browser_2.Icon = Properties.Resources.preview;
+            button_browser_2.Margin = new Padding(4, 6, 4, 6);
+            button_browser_2.MouseState = MaterialSkin.MouseState.HOVER;
+            button_browser_2.NoAccentTextColor = Color.Empty;
+            button_browser_2.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            button_browser_2.UseAccentColor = false;
+            button_browser_2.UseVisualStyleBackColor = true;
+            button_browser_2.Location = new Point(236, 89);
+            button_browser_2.Name = "button_browser_2";
+            button_browser_2.Size = new Size(44, 35);
+            button_browser_2.TabIndex = 22;
+            button_browser_2.Click += AccountAction_Click;
+            //
             // materialComboBox_account_2
             // 
             materialComboBox_account_2.AutoResize = false;
@@ -466,10 +478,10 @@
             materialComboBox_account_2.MaxDropDownItems = 4;
             materialComboBox_account_2.MouseState = MaterialSkin.MouseState.OUT;
             materialComboBox_account_2.Name = "materialComboBox_account_2";
-            materialComboBox_account_2.Size = new Size(157, 35);
+            materialComboBox_account_2.Size = new Size(210, 35);
             materialComboBox_account_2.StartIndex = 0;
-            materialComboBox_account_2.TabIndex = 20;
-            materialComboBox_account_2.TabStop = false;
+            materialComboBox_account_2.TabIndex = 21;
+            materialComboBox_account_2.TabStop = true;
             materialComboBox_account_2.UseTallSize = false;
             materialComboBox_account_2.SelectedIndexChanged += materialComboBox_account_SelectedIndexChanged;
             // 
@@ -492,10 +504,10 @@
             materialComboBox_account_1.MaxDropDownItems = 4;
             materialComboBox_account_1.MouseState = MaterialSkin.MouseState.OUT;
             materialComboBox_account_1.Name = "materialComboBox_account_1";
-            materialComboBox_account_1.Size = new Size(157, 35);
+            materialComboBox_account_1.Size = new Size(210, 35);
             materialComboBox_account_1.StartIndex = 0;
             materialComboBox_account_1.TabIndex = 18;
-            materialComboBox_account_1.TabStop = false;
+            materialComboBox_account_1.TabStop = true;
             materialComboBox_account_1.UseTallSize = false;
             materialComboBox_account_1.SelectedIndexChanged += materialComboBox_account_SelectedIndexChanged;
             // 
@@ -1234,17 +1246,17 @@
         private MaterialSkin.Controls.MaterialTabControl materialTabControl1;
         private TabPage tabPage_home;
         private TabPage tabPage_settings;
-        private MaterialSkin.Controls.MaterialButton materialButton_start_1;
-        private MaterialSkin.Controls.MaterialSwitch materialSwitch_login_3;
+        private MaterialSkin.Controls.MaterialButton button_start_1;
+        private MaterialSkin.Controls.MaterialButton button_browser_3;
         private MaterialSkin.Controls.MaterialComboBox materialComboBox_account_3;
-        private MaterialSkin.Controls.MaterialSwitch materialSwitch_login_2;
+        private MaterialSkin.Controls.MaterialButton button_browser_2;
         private MaterialSkin.Controls.MaterialComboBox materialComboBox_account_2;
         private MaterialSkin.Controls.MaterialComboBox materialComboBox_account_1;
         private MaterialSkin.Controls.MaterialRadioButton radio_preset_4;
         private MaterialSkin.Controls.MaterialRadioButton radio_preset_3;
         private MaterialSkin.Controls.MaterialRadioButton radio_preset_2;
         private MaterialSkin.Controls.MaterialRadioButton radio_preset_1;
-        private MaterialSkin.Controls.MaterialSwitch materialSwitch_login_1;
+        private MaterialSkin.Controls.MaterialButton button_browser_1;
         private ImageList menuIconList;
         private MaterialSkin.Controls.MaterialButton materialButton_shortcut_1;
         private MaterialSkin.Controls.MaterialButton materialButton_shortcut_4;
@@ -1252,8 +1264,8 @@
         private MaterialSkin.Controls.MaterialButton materialButton_shortcut_2;
         private FolderBrowserDialog folderBrowserDialog;
         private MaterialSkin.Controls.MaterialButton materialButton_debugging;
-        private MaterialSkin.Controls.MaterialButton materialButton_start_3;
-        private MaterialSkin.Controls.MaterialButton materialButton_start_2;
+        private MaterialSkin.Controls.MaterialButton button_start_3;
+        private MaterialSkin.Controls.MaterialButton button_start_2;
         private TabPage tabPage_help;
         private ToolTip toolTip1;
         private Button button_tray;

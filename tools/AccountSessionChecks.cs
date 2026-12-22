@@ -183,6 +183,88 @@ foreach (var purpose in new[] { LoginPurpose.Browser, LoginPurpose.GameLaunch })
           Start().Observe(a, home) == LoginNextStep.Wait, $"{purpose}: independent attempts");
 }
 
+var submission = new LoginAttempt("A", LoginPurpose.Browser);
+submission.CheckSession(signedOut, home);
+var scripts = new List<string>();
+Task Execute(string script)
+{
+    scripts.Add(script);
+    return Task.CompletedTask;
+}
+await submission.SubmitCredentialsAsync("sample", Execute, () => { });
+Check(scripts.SequenceEqual(new[] { GersangLoginScripts.InputId("A"), GersangLoginScripts.InputPassword("sample"),
+    GersangLoginScripts.SubmitLogin }) && submission.Stage == LoginStage.CredentialsSubmitted, "credential script order");
+var activePrompt = submission.TryBeginOtp(otpPage, 20)!;
+await submission.SubmitOtpAsync(activePrompt, "12345678", Execute, () => { });
+Check(scripts.Count == 5 && scripts[3] == GersangLoginScripts.InputOtp("12345678") &&
+      scripts[4] == GersangLoginScripts.SubmitOtp && submission.Stage == LoginStage.OtpSubmitted, "OTP script order");
+var interrupted = new LoginAttempt("A", LoginPurpose.Browser);
+interrupted.CheckSession(signedOut, home);
+scripts.Clear();
+try
+{
+    await interrupted.SubmitCredentialsAsync("sample", Execute, () =>
+    {
+        if (scripts.Count == 1) throw new OperationCanceledException();
+    });
+    throw new Exception("replaced document accepted credentials");
+}
+catch (OperationCanceledException)
+{
+    Check(scripts.Count == 1, "replaced document never receives password or submit");
+}
+int lookups = 0;
+Task<string?> Lookup(string _) => Task.FromResult<string?>(++lookups == 1 ? null : "A");
+Check(await SiteSession.ObserveAsync(home, _ => Task.FromResult("{"), Lookup, () => { }) == unknown &&
+    lookups == 0, "invalid DOM does not authenticate or query cookies");
+Check(await SiteSession.ObserveAsync(home, _ => Task.FromResult(JsonSerializer.Serialize(authenticated)),
+    Lookup, () => { }) == a && lookups == 2, "authenticated DOM checks member cookie on fallback origin");
+
+// WinUI processes one document at a time. Waiting must not initiate navigation.
+foreach (var purpose in new[] { LoginPurpose.Browser, LoginPurpose.GameLaunch })
+{
+    var request = new LoginAttempt("A", purpose);
+    request.CheckSession(signedOut, home);
+    request.MarkCredentialsSubmitted();
+    var prompt = request.TryBeginOtp(otpPage, 1)!;
+    await LoginFlow.RunOtpPromptAsync(request, prompt, p =>
+    {
+        request.MarkOtpSubmitted(p);
+        return Task.CompletedTask;
+    });
+
+    int preparations = 0, checks = 0;
+    Uri current = intermediate;
+    Task<SiteSession> Prepare()
+    {
+        preparations++;
+        current = home;
+        return Task.FromResult(a);
+    }
+    Task<LoginNextStep> Resolve(SiteSession site) =>
+        LoginFlow.ResolveAsync(request, site, () => current, Prepare, () => checks++);
+
+    Check(await Resolve(unknown) == LoginNextStep.Wait && preparations == 0 && checks == 0 &&
+          request.Stage == LoginStage.OtpSubmitted, $"{purpose}: inconclusive OTP document waits for the next event");
+    Check(await Resolve(a) == LoginNextStep.Complete && preparations == (purpose == LoginPurpose.GameLaunch ? 1 : 0)
+          && checks == preparations, $"{purpose}: only an off-main launch prepares the account again");
+    current = home;
+    Check(await Resolve(unknown) == LoginNextStep.Unverified && await Resolve(otherMember) == LoginNextStep.Unverified,
+          $"{purpose}: inconclusive or mismatched main page fails");
+    if (purpose != LoginPurpose.GameLaunch) continue;
+    current = intermediate;
+    Check(await LoginFlow.ResolveAsync(request, a, () => current, null, () => checks++) == LoginNextStep.Wait,
+          "no launch preparation without an active slot");
+    Check(await LoginFlow.ResolveAsync(request, a, () => current, () => Task.FromResult(a), () => checks++)
+          == LoginNextStep.Unverified, "off-main verification never launches");
+    try
+    {
+        await LoginFlow.ResolveAsync(request, a, () => current, Prepare, () => throw new OperationCanceledException());
+        throw new Exception("stale launch resumed");
+    }
+    catch (OperationCanceledException) { Check(true, "stale launch blocked after preparation"); }
+}
+
 var nav = new AccountNavigationPolicy(home);
 Check(nav.Accept(home.AbsoluteUri, 1, false, false), "initial navigation");
 nav.MayRedirect = true;
@@ -226,6 +308,17 @@ sessions.Apply(a);
 await Switch("B");
 sessions.Clear();
 Check(await Switch("A") == signedOut, "maintenance clears saved sessions");
+// Interactive SNS authentication starts without a target member ID.
+browser.Live.Clear();
+browser.Live.AddRange([first, other]);
+sessions.Apply(a);
+Check(await sessions.PrepareNewSessionAsync(browser, CancellationToken.None) == signedOut &&
+      browser.Live.SequenceEqual([other]), "new social login leaves saved account and unrelated cookies intact");
+browser.Live.Add(new Cookie(".gersang.co.kr", "socialMember"));
+sessions.Apply(new SiteSession(SiteSessionStatus.Authenticated, "socialMember"));
+Check((await Switch("A")).Matches("A") && (await Switch("socialMember")).Matches("socialMember"),
+      "restore regular and social accounts by verified member ID");
+
 using var canceled = new CancellationTokenSource();
 canceled.Cancel();
 try

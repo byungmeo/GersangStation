@@ -36,6 +36,30 @@ public sealed class LoginAttempt
         return LoginNextStep.SubmitCredentials;
     }
 
+    public async Task SubmitCredentialsAsync(string password, Func<string, Task> execute, Action ensureCurrent)
+    {
+        if (Stage != LoginStage.PreparingCredentials)
+            throw new InvalidOperationException("No login form is being prepared.");
+        ensureCurrent();
+        await execute(GersangLoginScripts.InputId(AccountId));
+        ensureCurrent();
+        await execute(GersangLoginScripts.InputPassword(password));
+        ensureCurrent();
+        MarkCredentialsSubmitted();
+        await execute(GersangLoginScripts.SubmitLogin);
+    }
+
+    public async Task SubmitOtpAsync(OtpPrompt prompt, string code, Func<string, Task> execute, Action ensureCurrent)
+    {
+        prompt.Token.ThrowIfCancellationRequested();
+        ensureCurrent();
+        await execute(GersangLoginScripts.InputOtp(code));
+        prompt.Token.ThrowIfCancellationRequested();
+        ensureCurrent();
+        MarkOtpSubmitted(prompt);
+        await execute(GersangLoginScripts.SubmitOtp);
+    }
+
     public void MarkCredentialsSubmitted()
     {
         if (Stage != LoginStage.PreparingCredentials)

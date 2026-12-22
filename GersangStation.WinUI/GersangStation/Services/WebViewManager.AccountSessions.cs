@@ -4,6 +4,7 @@ using Microsoft.Web.WebView2.Core;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -158,17 +159,15 @@ public sealed partial class WebViewManager
 
         _accounts.RememberOrigin(page);
         ulong navigationId = _session.NavigationId;
-        DomLoginState? dom = await TryDetectLoggedInFromDomAsync();
-        token.ThrowIfCancellationRequested();
-        _session.EnsureCurrentDocument(navigationId);
-        string? memberId = null;
-        if (dom?.LooksAuthenticated == true)
+        return await SiteSession.ObserveAsync(page, _session.ExecuteScriptAsync, async url =>
         {
-            memberId = await TryGetLoggedInMemberIdFromCookiesAsync(_session.GetReadyCore());
+            var cookies = await _session.GetReadyCore().CookieManager.GetCookiesAsync(url).AsTask().WaitAsync(token);
+            return cookies.FirstOrDefault(c => IsMemberIdCookie(c.Name) && !string.IsNullOrWhiteSpace(c.Value))?.Value;
+        }, () =>
+        {
             token.ThrowIfCancellationRequested();
             _session.EnsureCurrentDocument(navigationId);
-        }
-        return SiteSession.FromPage(page, dom, memberId);
+        });
     }
 
     private void SetLoginState(string memberId)

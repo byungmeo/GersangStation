@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../GersangStation.Shared/GersangStation.Shared.csproj" />
+    <Compile Include="../../GersangStation.Winform/GersangStation/Modules/LoginRequest.cs" Link="LoginRequest.cs" />
+  </ItemGroup>
+</Project>

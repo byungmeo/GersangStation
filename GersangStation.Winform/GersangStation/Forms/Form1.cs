@@ -10,7 +10,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using File = System.IO.File;
@@ -61,44 +60,24 @@ public partial class Form1 : MaterialForm {
         this.Activate();
     }
 
-    public enum State {
-        LoggedIn,
-        LoginOther,
-        LoginOtherSNS,
-        None
-    }
-    public enum Client {
-        None = 0,
-        Client1 = 1,
-        Client2 = 2,
-        Client3 = 3
-    }
     public enum Server {
         Main = 0, // 본섭
         Test = 1, // 테섭
         RnD = 2, // 천라
     }
 
-    private State currentState = State.None;
-    private Client currentClient = Client.None;
     private Server currentServer = Server.Main;
-    private string sns_platform = string.Empty;
-    private string UrlServer => (currentServer == Server.Main) ? "Gersang_Server" : (currentServer == Server.Test) ? "Test_Server" : "RnD_Server";
-    private string UrlVsn => $@"https://akgersang.xdn.kinxcdn.com/Gersang/Patch/{UrlServer}/Client_Patch_File/Online/vsn.dat.gsz";
-
-    private const string url_main = "https://www.gersang.co.kr/main/index.gs?"; // 거상 홈페이지 메인
-    private const string url_logout = "https://www.gersang.co.kr/member/logoutProc.gs"; // 로그아웃 링크
     private const string url_installStarter = "https://akgersang.xdn.kinxcdn.com//PatchFile/Gersang_Web/GersangStarterSetup.exe"; // 거상 스타터 다운로드 링크
     private const string url_release = $"https://github.com/{github_owner}/{github_repo}/releases/latest"; // 깃허브 릴리즈
 
-    private bool isWebFunctionDeactivated = false;
-    private bool isGameStartLogin = false;
     private string? announcementUrl = null;
     private string currentReleaseNotesUrl = url_release;
-    WebView2? webView_main = null;
+    private WebView2 webView_main = null!;
 
     public Form1() {
         InitializeComponent();
+        SetWebActionsEnabled(false);
+        FormClosed += CloseAccountBrowser;
         Activated += RefreshStartupRegistration;
         materialButton_setting_startup.VisibleChanged += RefreshStartupRegistration;
         linkLabel_announcement.LinkClicked += linkLabel_announcement_LinkClicked;
@@ -154,6 +133,10 @@ public partial class Form1 : MaterialForm {
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: path, options: opt);
             await webView_main.EnsureCoreWebView2Async(env);
             await webView_main.CoreWebView2.Profile.ClearBrowsingDataAsync();
+            if (IsDisposed) return;
+            InitializeAccountBrowser(webView_main.CoreWebView2);
+            SetWebActionsEnabled(true);
+            LoadComponent();
             Logger.Log("Form1_Load WebView2 initialization success");
         } catch(WebView2RuntimeNotFoundException ex) {
             Logger.Log("Form1_Load WebView2RuntimeNotFoundException", ex);
@@ -191,17 +174,7 @@ public partial class Form1 : MaterialForm {
     private void webView_main_CoreWebView2InitializationCompleted(object? sender, CoreWebView2InitializationCompletedEventArgs e) {
         // EnsureCoreWebView2Async의 결과값이 null이 아니라면 CoreWebView2 초기화가 완료되기 직전 이 이벤트가 발생합니다.
 
-        if(e.IsSuccess) {
-            //webView_main.CoreWebView2.NewWindowRequested += CoreWebView2_NewWindowRequested; //Edge 보안 업데이트로 인해 NewWindow 로직 제거
-            webView_main.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false; //Alert 등의 메시지창이 뜨지않고 ScriptDialogOpening 이벤트를 통해 제어할 수 있도록 합니다.
-            webView_main.CoreWebView2.ScriptDialogOpening += CoreWebView2_ScriptDialogOpening;
-
-            webView_main.NavigationStarting += webView_main_NavigationStarting;
-            webView_main.NavigationCompleted += webView_main_NavigationCompleted;
-            webView_main.CoreWebView2.Navigate(url_main);
-
-            LoadComponent();
-        } else {
+        if(!e.IsSuccess) {
             if(e.InitializationException is DllNotFoundException) {
                 Logger.Log($"실행 파일 위치 : {System.Windows.Forms.Application.StartupPath}");
                 DialogResult dr = MessageBox.Show("실행 파일의 위치가 잘못되었습니다.\n확인 버튼을 누르면 열리는 홈페이지를 참고해주세요.", "잘못된 실행 파일 위치", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -215,7 +188,7 @@ public partial class Form1 : MaterialForm {
                 }
             } else {
                 Logger.Log("WebView2 초기화 실패", e.InitializationException);
-                Logger.Log($"WebView2 버전 : {((webView_main.CoreWebView2 == null) ? "null" : webView_main.CoreWebView2.Environment.BrowserVersionString)}");
+                Logger.Log($"WebView2 버전 : {webView_main.CoreWebView2?.Environment.BrowserVersionString}");
                 DialogResult dr = MessageBox.Show("WebView2 초기화 중 오류 발생하였습니다. 문의해주세요.\n" + e.InitializationException.Message, "WebView2 초기화 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 if(dr == DialogResult.OK) {
                     Process.Start(new ProcessStartInfo("https://github.com/byungmeo/GersangStation/discussions/3") { UseShellExecute = true });
@@ -223,171 +196,6 @@ public partial class Form1 : MaterialForm {
             }
             System.Windows.Forms.Application.Exit();
             return;
-        }
-    }
-    private async void CoreWebView2_ScriptDialogOpening(object? sender, CoreWebView2ScriptDialogOpeningEventArgs e) {
-        string message = e.Message;
-        Trace.WriteLine(message);
-        Trace.WriteLine("대화창 종류 : " + e.Kind);
-
-        if(e.Kind == CoreWebView2ScriptDialogKind.Confirm) {
-            Trace.WriteLine("선택지가 있는 대화상자 판정");
-            DialogResult dr = DialogResult.None;
-            var task = Task.Run(() => {
-                dr = MessageBox.Show(message, "선택", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
-                    MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
-            });
-            await task;
-            if(dr == DialogResult.Yes) {
-                e.Accept();
-            }
-
-            return;
-        }
-
-        this.BeginInvoke(async () => {
-            //message가 정확히 "5초 후에 재로그인 가능합니다." 일 경우, 사용자가 로그인 실패 후 5초 이내에 로그인을 시도한 경우입니다.
-            if(message.Equals("5초 후에 재로그인 가능합니다.")) {
-                Trace.WriteLine("로그인 실패 후 5초 안에 로그인 시도 판정");
-                MessageBox.Show("로그인 실패 후 아직 5초가 지나지 않았습니다.\n5초 후에 다시 로그인을 시도해주세요.");
-                currentState = State.None;
-                currentClient = Client.None;
-                webView_main.CoreWebView2.Navigate(url_main);
-            }
-
-            //otp 인증번호가 틀릴 시 다시 입력하도록 합니다.
-            else if(message.Contains("인증번호가 다릅니다")) {
-                Trace.WriteLine("잘못된 OTP 코드 입력 판정");
-                MessageBox.Show("잘못된 OTP 코드를 입력하였습니다. 다시 입력해주세요.");
-                string? otpCode = showDialogOtp();
-
-                Trace.WriteLine("otpCode : " + otpCode);
-                if(otpCode == null) {
-                    MessageBox.Show("OTP 코드를 입력하지 않았습니다.");
-                } else {
-                    await webView_main.ExecuteScriptAsync("document.getElementById('GSotpNo').value = '" + otpCode + "'");
-
-                    // btn_Send.click과 연결된 otp.js 파일이 깨지는 경우 작동하지 않는 문제 발생으로 DEPRECATED
-                    // await webView_main.ExecuteScriptAsync("document.getElementById('btn_Send').click()");
-
-                    // otp.js의 동작은 btn_Send를 클릭했을 때 otpProc.gs로 POST 요청을 보내는 것인데.. 이미 frm이라는 form의 제출 동작으로 HTML에 정의되어 있다.
-                    // OTP 입력 후 엔터 버튼을 누르면 로그인이 되는 이유이기도 하다.
-                    // 결론적으로, 예기치 못하게 otp.js 파일이 깨지는 경우를 대비하기 위해 "otpProc.gs" 라는 action을 가진 form을 찾아 제출하는 것으로 바꾼 것이다.
-                    await webView_main.ExecuteScriptAsync("document.querySelector('form[action=\"otpProc.gs\"]').submit()");
-                }
-            }
-
-            //아이디 또는 비밀번호가 틀린 경우입니다.
-            else if(message.Contains("아이디 또는 비밀번호 오류")) {
-                currentState = State.None;
-                currentClient = Client.None;
-                webView_main.CoreWebView2.Navigate(url_main);
-                Trace.WriteLine("로그인 실패 판정");
-                MessageBox.Show("로그인에 실패하였습니다. \nID/PW 재확인 후 다시 로그인 해주세요.\n(잘 되던 계정이 갑자기 안되면 계정 설정을 다시 해보세요.)");
-            } 
-
-            else {
-                Logger.Log($"CoreWebView2_ScriptDialogOpening Unhandled Message : {message}");
-                Trace.WriteLine("예외로 처리되지 않은 메시지 판정");
-                MessageBox.Show($"{message}");
-            }
-        });
-    }
-
-    private void webView_main_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e) {
-        Trace.WriteLine("NavigationStarting : " + e.Uri.ToString());
-        Trace.WriteLine("NavigationStarting Previous URL : " + webView_main.Source);
-        webView_main.CoreWebView2.DOMContentLoaded -= CoreWebView2_DOMContentLoaded;
-        webView_main.CoreWebView2.DOMContentLoaded += CoreWebView2_DOMContentLoaded;
-
-        deactivateWebSideFunction();
-    }
-
-    private void CoreWebView2_DOMContentLoaded(object? sender, CoreWebView2DOMContentLoadedEventArgs e) {
-        if(sender == null) {
-            this.BeginInvoke(() => { MessageBox.Show("NavigationFailed : sender is NULL"); });
-            return;
-        }
-
-        if(isWebFunctionDeactivated) {
-            activateWebSideFunction();
-        }
-
-        CoreWebView2 coreWebView2 = (CoreWebView2)sender;
-        string url = coreWebView2.Source;
-        Trace.WriteLine($"DOMContentLoaded url : {url}");
-        Trace.WriteLine($"DOMContentLoaded Title : {coreWebView2.DocumentTitle}");
-
-        // 비밀번호 변경 안내 페이지라면, "다음에 변경하기" 클릭
-        if(url.Contains("pw_reset.gs")) {
-            // https://www.gersang.co.kr/member/pw_reset.gs?returnUrl=www.gersang.co.kr/main/index.gs
-            string returnUrl = url.Substring(url.IndexOf("returnUrl=") + 10);
-            doPwReset(returnUrl);
-            return;
-        }
-
-        // 본인인증창 취소 (주민등록번호 파기로 인한 인증정보 없는 계정들 전용)
-        if(url.Contains("member/convert.gs")) {
-            Logger.Log($"Info - PASS member/convert.gs");
-            webView_main.CoreWebView2.Navigate(url_main);
-            return;
-        }
-
-        // 휴대폰 본인인증 페이지라면, 본인인증 안내창 띄우기
-        if(url.Contains("loginCertUp.gs")) {
-            this.BeginInvoke(() => {
-                MessageBox.Show("휴대폰 본인 인증이 필요합니다.\n크롬 또는 엣지 등의 웹브라우저를 통해\n거상 로그인 후 본인인증을 완료해주세요.");
-            });
-            currentState = State.None;
-            currentClient = Client.None;
-            webView_main.CoreWebView2.Navigate(url_main);
-            return;
-        }
-
-        if(url.Contains("otp.gs")) {
-            this.BeginInvoke(() => {
-                string? otpCode = showDialogOtp();
-                if(otpCode == null)
-                    MessageBox.Show("OTP 코드를 입력하지 않았습니다.");
-                else
-                    doOtpInput(otpCode);
-            });
-            return;
-        }
-
-        if(url.Contains("signup.gs")) {
-            this.BeginInvoke(() => {
-                MessageBox.Show("거상 회원가입이 되어있지 않은 SNS 계정입니다.");
-            });
-            currentState = State.None;
-            currentClient = Client.None;
-            webView_main.CoreWebView2.Navigate(url_main);
-            return;
-        }
-
-        if(url.Contains("main/index.gs")) {
-            if(currentState == State.LoginOther)
-                doLoginOther();
-            else if(currentState == State.LoginOtherSNS)
-                SNS_Login(sns_platform);
-            else if(currentState == State.LoggedIn)
-                doCheckLogin();
-            else {
-                // 로그인 되어있지 않은 상태인데 스위치가 켜져있다면 다시 끈다
-                if(materialSwitch_login_1.Checked)
-                    materialSwitch_login_1.Checked = false;
-                if(materialSwitch_login_2.Checked)
-                    materialSwitch_login_2.Checked = false;
-                if(materialSwitch_login_3.Checked)
-                    materialSwitch_login_3.Checked = false;
-            }
-            return;
-        }
-    }
-
-    private void webView_main_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e) {
-        if(e.IsSuccess == false) {
-            handleWebError(e.WebErrorStatus);
         }
     }
     #endregion WebView Event
@@ -454,20 +262,23 @@ public partial class Form1 : MaterialForm {
     }
 
     private void LoadAccountComboBox() {
+        loadingAccounts = true;
+        try { PopulateAccounts(); }
+        finally { loadingAccounts = false; }
+    }
+
+    private void PopulateAccounts() {
         materialComboBox_account_1.Items.Clear();
         materialComboBox_account_2.Items.Clear();
         materialComboBox_account_3.Items.Clear();
 
-        string temp = ConfigManager.GetConfig("account_list");
-        string[] accountList;
-        if(temp.Length != 0) accountList = temp.Remove(temp.Length - 1, 1).Split(';');
-        else accountList = Array.Empty<string>();
+        RefreshAccountIds();
 
         materialComboBox_account_1.Items.Add("계정 미선택");
         materialComboBox_account_2.Items.Add("계정 미선택");
         materialComboBox_account_3.Items.Add("계정 미선택");
 
-        foreach (var item in accountList) {
+        foreach (var item in accountIds) {
             string id = ConfigManager.GetConfig(item + "_nickname");
             if(id == "") id = item;
             materialComboBox_account_1.Items.Add(id);
@@ -525,12 +336,12 @@ public partial class Form1 : MaterialForm {
         toolTip1.SetToolTip(materialComboBox_account_1, "본클라 계정 선택");
         toolTip1.SetToolTip(materialComboBox_account_2, "2클라 계정 선택");
         toolTip1.SetToolTip(materialComboBox_account_3, "3클라 계정 선택");
-        toolTip1.SetToolTip(materialSwitch_login_1, "본클라 홈페이지 로그인");
-        toolTip1.SetToolTip(materialSwitch_login_2, "2클라 홈페이지 로그인");
-        toolTip1.SetToolTip(materialSwitch_login_3, "3클라 홈페이지 로그인");
-        toolTip1.SetToolTip(materialButton_start_1, "본클라 게임 실행");
-        toolTip1.SetToolTip(materialButton_start_2, "2클라 게임 실행");
-        toolTip1.SetToolTip(materialButton_start_3, "3클라 게임 실행");
+        toolTip1.SetToolTip(button_browser_1, "본클라 웹페이지 보기");
+        toolTip1.SetToolTip(button_browser_2, "2클라 웹페이지 보기");
+        toolTip1.SetToolTip(button_browser_3, "3클라 웹페이지 보기");
+        toolTip1.SetToolTip(button_start_1, "본클라 게임 실행");
+        toolTip1.SetToolTip(button_start_2, "2클라 게임 실행");
+        toolTip1.SetToolTip(button_start_3, "3클라 게임 실행");
         string shortcut_1 = ConfigManager.GetConfig("shortcut_1");
         if(shortcut_1 == "")
             shortcut_1 = "링크가 설정되지 않았습니다.";
@@ -988,12 +799,8 @@ public partial class Form1 : MaterialForm {
     #endregion Component Initialize
 
     #region WinForm Component Event
-    private void materialSwitch_login_Click(object sender, EventArgs e) {
-        MaterialSwitch @switch = (MaterialSwitch)sender;
-        SwitchClick(@switch);
-    }
-
     private void materialButton_setting_Click(object sender, EventArgs e) {
+        if (accountBusy) return;
         MaterialButton button = (MaterialButton)sender;
         if(button.Equals(materialButton_setting_account)) {
             OpenAccountSettingDialog();
@@ -1018,6 +825,7 @@ public partial class Form1 : MaterialForm {
     }
 
     private void materialButton_shortcut_Click(object sender, EventArgs e) {
+        if (accountBusy) return;
         MaterialButton button = (MaterialButton)sender;
         string? url = ConfigManager.GetConfig("shortcut_" + button.Name.Substring(button.Name.Length - 1, 1));
 
@@ -1032,77 +840,30 @@ public partial class Form1 : MaterialForm {
             return;
         }
 
-        webView_main.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = true;
-
-        Form_Browser form = new Form_Browser(webView_main);
-        form.Load += (sender, e) => {
-            webView_main.CoreWebView2.Navigate(ConfigManager.GetConfig("shortcut_" + button.Name.Substring(button.Name.Length - 1, 1)));
-        };
-        form.FormClosed += (sender, e) => {
-            webView_main.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false;
-            webView_main.CoreWebView2.Navigate(url_main);
-            form.Controls.Clear();
-            LoadShortcut();
-        };
-        form.Show();
+        ShowBrowser(url);
     }
 
     private void materialComboBox_account_SelectedIndexChanged(object sender, EventArgs e) {
         MaterialComboBox comboBox = (MaterialComboBox)sender;
 
-        string id = ConfigManager.GetKeyByValue(comboBox.Text).Replace("_nickname", string.Empty);
-        if(id == "") id = comboBox.Text;
-        string switchTag;
-        Trace.WriteLine(id);
-        if(id.Contains("계정 미선택") || id.Contains("SNS_")) switchTag = comboBox.Text; 
-        else switchTag = id + ";" + ConfigManager.GetConfig(id);
+        if (loadingAccounts || comboBox.SelectedIndex < 0) return;
 
         byte current_preset = Byte.Parse(ConfigManager.GetConfig("current_preset"));
         int[] temp = Array.ConvertAll(ConfigManager.GetConfig("current_comboBox_index_preset_" + current_preset).Split(';'), s => int.Parse(s));
 
         if(comboBox.Equals(materialComboBox_account_1)) {
-            materialSwitch_login_1.Tag = switchTag;
             temp[0] = comboBox.SelectedIndex;
         } else if(comboBox.Equals(materialComboBox_account_2)) {
-            materialSwitch_login_2.Tag = switchTag;
             temp[1] = comboBox.SelectedIndex;
         } else {
-            materialSwitch_login_3.Tag = switchTag;
             temp[2] = comboBox.SelectedIndex;
         }
 
         ConfigManager.SetConfig("current_comboBox_index_preset_" + current_preset, string.Join(';', temp));
-
-        if(Byte.Parse(comboBox.Name.Substring(comboBox.Name.Length - 1, 1)) == (byte)currentClient && currentState == State.LoggedIn) {
-            Trace.WriteLine("현재 로그인한 클라이언트의 계정을 변경하였으므로, 로그아웃 합니다.");
-            webView_main.CoreWebView2.Navigate(url_logout);
-            materialSwitch_login_1.CheckState = CheckState.Unchecked;
-            materialSwitch_login_2.CheckState = CheckState.Unchecked;
-            materialSwitch_login_3.CheckState = CheckState.Unchecked;
-            currentState = State.None;
-            currentClient = Client.None;
-            return;
-        }
     }
 
     private void materialButton_debugging_Click(object sender, EventArgs e) {
-
-        webView_main.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = true;
-
-        Form_Browser form = new Form_Browser(webView_main);
-        form.FormClosed += (sender, e) => {
-            webView_main.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false;
-            webView_main.CoreWebView2.Navigate(url_main);
-            form.Controls.Clear();
-            LoadShortcut();
-        };
-
-        form.Show();
-    }
-
-    private void materialButton_start_Click(object sender, EventArgs e) {
-        MaterialButton startButton = (MaterialButton)sender;
-        StartClick(startButton);
+        if (!accountBusy) ShowBrowser();
     }
 
     private void materialButton_patchNote_Click(object sender, EventArgs e) {
@@ -1152,11 +913,11 @@ public partial class Form1 : MaterialForm {
         ToolStripItem item = e.ClickedItem;
 
         if(menuItem.Equals(toolStripMenuItem_client_1)) {
-            if(item.Equals(toolStripMenuItem_start_1)) { StartClick(materialButton_start_1); }
+            if(item.Equals(toolStripMenuItem_start_1)) { RunAccountAction(1, true); }
         } else if(menuItem.Equals(toolStripMenuItem_client_2)) {
-            if(item.Equals(toolStripMenuItem_start_2)) { StartClick(materialButton_start_2); }
+            if(item.Equals(toolStripMenuItem_start_2)) { RunAccountAction(2, true); }
         } else if(menuItem.Equals(toolStripMenuItem_client_3)) {
-            if(item.Equals(toolStripMenuItem_start_3)) { StartClick(materialButton_start_3); }
+            if(item.Equals(toolStripMenuItem_start_3)) { RunAccountAction(3, true); }
         }
     }
 
@@ -1250,145 +1011,7 @@ public partial class Form1 : MaterialForm {
     }
     #endregion WinForm Component Event
 
-    private void deactivateWebSideFunction() {
-        //materialSwitch_login_1.Enabled = false;
-        //materialSwitch_login_2.Enabled = false;
-        //materialSwitch_login_3.Enabled = false;
-
-        materialButton_start_1.Enabled = false;
-        materialButton_start_2.Enabled = false;
-        materialButton_start_3.Enabled = false;
-        materialButton_shortcut_1.Enabled = false;
-        materialButton_shortcut_2.Enabled = false;
-        materialButton_shortcut_3.Enabled = false;
-        materialButton_shortcut_4.Enabled = false;
-        Trace.WriteLine("웹뷰 관련 기능들이 비활성화 되었습니다.");
-        isWebFunctionDeactivated = true;
-    }
-
-    private void activateWebSideFunction() {
-        //materialSwitch_login_1.Enabled = true;
-        //materialSwitch_login_2.Enabled = true;
-        //materialSwitch_login_3.Enabled = true;
-
-        materialButton_start_1.Enabled = true;
-        materialButton_start_2.Enabled = true;
-        materialButton_start_3.Enabled = true;
-        materialButton_shortcut_1.Enabled = true;
-        materialButton_shortcut_2.Enabled = true;
-        materialButton_shortcut_3.Enabled = true;
-        materialButton_shortcut_4.Enabled = true;
-        Trace.WriteLine("웹뷰 관련 기능들이 다시 활성화 되었습니다.");
-        isWebFunctionDeactivated = false;
-    }
-
-    private void activateWebSideFunction_invoke() {
-        DelegateActivateWebSideFunction d = () => {
-            activateWebSideFunction();
-        };
-        this.Invoke(d);
-    }
-
-    private delegate void DelegateActivateWebSideFunction();
-
-    private void handleWebError(CoreWebView2WebErrorStatus webErrorStatus) {
-        Logger.Log($"NavigationFailed - WebErrorStatus : {webErrorStatus}");
-        Logger.Log($"NavigationFailed - DocumentTitle : {webView_main.CoreWebView2.DocumentTitle}");
-        Trace.WriteLine("NavigationFailed - WebErrorStatus : " + webErrorStatus);
-        Trace.WriteLine("NavigationFailed - DocumentTitle : " + webView_main.CoreWebView2.DocumentTitle);
-
-        //작업이 취소되었음을 나타냅니다. (MS DOC)
-        if(webErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) { return; }
-
-        //연결이 중지되었음을 나타냅니다. (MS DOC)
-        if(webErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted) { return; }
-
-        this.BeginInvoke(() => {
-            //알 수 없는 오류가 발생했음을 나타냅니다. (MS DOC)
-            if(webErrorStatus == CoreWebView2WebErrorStatus.Unknown) {
-                string title = webView_main.CoreWebView2.DocumentTitle;
-                if(title != null)
-                    MessageBox.Show("거상 홈페이지 접속에 실패하였습니다.\n원인 : " + title);
-                else
-                    MessageBox.Show("알 수 없는 오류로 인해 거상 홈페이지 접속에 실패하였습니다.\nDocumentTitle : NULL");
-            }
-
-            //인터넷 연결이 끊어졌음을 나타냅니다. (MS DOC)
-            else if(webErrorStatus == CoreWebView2WebErrorStatus.Disconnected) {
-                MessageBox.Show("거상 홈페이지 접속에 실패하였습니다.\n인터넷 연결을 확인 해주세요.");
-            } else {
-                MessageBox.Show($"거상 홈페이지 접속에 실패하였습니다. ({webErrorStatus})\n" +
-                $"1.인터넷 상태를 확인 해보세요.\n" +
-                $"2.거상 홈페이지가 터졌거나 점검 중일 수 있습니다.\n" +
-                $"계속해서 문제가 발생하면 문의 바랍니다.\n");
-            }
-        });
-    }
-
-    private async void doCheckLogin() {
-        var logout_btn = await webView_main.ExecuteScriptAsync(@"document.querySelector(""a[href = '" + "/member/logoutProc.gs" + @"']"")");
-        if(logout_btn != null) {
-            Trace.WriteLine("체크하였더니 로그인이 되어있음.");
-            switch (currentClient) {
-                case Client.Client1:
-                    materialSwitch_login_1.CheckState = CheckState.Checked;
-                    break;
-                case Client.Client2:
-                    materialSwitch_login_2.CheckState = CheckState.Checked;
-                    break;
-                case Client.Client3:
-                    materialSwitch_login_3.CheckState = CheckState.Checked;
-                    break;
-                default:
-                    break;
-            }
-        } else {
-            Trace.WriteLine("체크하였더니 로그인이 안되어있는 상태.");
-            currentState = State.None;
-            materialSwitch_login_1.CheckState = CheckState.Unchecked;
-            materialSwitch_login_2.CheckState = CheckState.Unchecked;
-            materialSwitch_login_3.CheckState = CheckState.Unchecked;
-        }
-
-        if(true == isGameStartLogin) { GameStart(); }
-    }
-
-    private async void doLoginOther() {
-        var button_login = await webView_main.ExecuteScriptAsync("document.getElementById('btn_Login')");
-        var textBox_id = await webView_main.ExecuteScriptAsync("document.getElementById('GSuserID')");
-        var textBox_pw = await webView_main.ExecuteScriptAsync("document.getElementById('GSuserPW')");
-
-        string? tag = null;
-        string[] account;
-        switch (currentClient) {
-            case Client.Client1:
-                tag = materialSwitch_login_1.Tag.ToString();
-                break;
-            case Client.Client2:
-                tag = materialSwitch_login_2.Tag.ToString();
-                break;
-            case Client.Client3:
-                tag = materialSwitch_login_3.Tag.ToString();
-                break;
-            default:
-                break;
-        }
-
-        if(tag != null) { account = tag.Split(';'); } else { return; }
-
-        if(button_login != null && textBox_id != null && textBox_pw != null) { Login(account[0], account[1]); }
-    }
-
-    private async void doOtpInput(string otpCode) {
-        await webView_main.ExecuteScriptAsync("document.getElementById('GSotpNo').value = '" + otpCode + "'");
-        await webView_main.ExecuteScriptAsync("document.getElementById('btn_Send').click()");
-    }
-
-    private async void doPwReset(string returnUrl) {
-        await webView_main.ExecuteScriptAsync(@"document.querySelector(""a[href *= '" + returnUrl + @"']"").click()");
-    }
-
-    private string? showDialogOtp() {
+    private string? ShowOtpDialog(bool retry, CancellationToken token) {
         using MaterialForm dialog_otp = new() {
             FormStyle = FormStyles.ActionBar_40,
             Sizable = false,
@@ -1416,7 +1039,7 @@ public partial class Form1 : MaterialForm {
             Size = new Size(50, 36),
         };
         button_confirm.Click += (sender, e) => {
-            if(textBox_otp.Text.Length != 8) {
+            if(!button_confirm.Enabled || textBox_otp.Text.Length != 8) {
                 return;
             }
 
@@ -1427,44 +1050,54 @@ public partial class Form1 : MaterialForm {
             dialog_otp.DialogResult = DialogResult.OK;
         };
 
+        using var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+        if (retry) {
+            int seconds = 5;
+            button_confirm.Enabled = false;
+            button_confirm.Text = "5";
+            timer.Tick += (_, _) => {
+                button_confirm.Text = --seconds == 0 ? "확인" : seconds.ToString();
+                if (seconds == 0) {
+                    timer.Stop();
+                    button_confirm.Enabled = true;
+                }
+            };
+            timer.Start();
+        }
+        using var registration = token.Register(() => {
+            if (dialog_otp.IsHandleCreated && !dialog_otp.IsDisposed)
+                dialog_otp.BeginInvoke(() => { if (!dialog_otp.IsDisposed) dialog_otp.Close(); });
+        });
+        token.ThrowIfCancellationRequested();
         dialog_otp.Controls.Add(button_confirm);
         dialog_otp.AcceptButton = button_confirm;
 
         return ModalOverlay.ShowDialog(this, dialog_otp) == DialogResult.OK ? textBox_otp.Text : null;
     }
 
-    private void StartClick(MaterialButton startButton) {
-        MaterialSwitch? loginSwitch;
-
-        if(startButton.Equals(materialButton_start_1)) { loginSwitch = materialSwitch_login_1; } else if(startButton.Equals(materialButton_start_2)) { loginSwitch = materialSwitch_login_2; } else { loginSwitch = materialSwitch_login_3; }
-
-        if(true == loginSwitch.Checked) { GameStart(); } else {
-            isGameStartLogin = true;
-            SwitchClick(loginSwitch);
-        }
-    }
-
-    private async void GameStart() {
-        isGameStartLogin = false;
-
-        string opt = (currentServer == Server.Main) ? "" : (currentServer == Server.Test) ? "test_" : "rnd_";
+    private async Task GameStartAsync(int slot, Server server, string accountId, CancellationToken token) {
+        string opt = (server == Server.Main) ? "" : (server == Server.Test) ? "test_" : "rnd_";
         string configKey = $"client_path_{opt}";
         string regKey;
-        if(currentServer == Server.Main) regKey = "InstallPath";
-        else if(currentServer == Server.Test) regKey = "TestPath";
+        if(server == Server.Main) regKey = "InstallPath";
+        else if(server == Server.Test) regKey = "TestPath";
         else regKey = "RNDPath";
 
-        string client_path = ConfigManager.GetConfig(configKey + (int)currentClient);
+        string client_path = ConfigManager.GetConfig(configKey + slot);
         if(client_path == "") {
             DialogResult dr = MessageBox.Show(this, "클라이언트 경로가 지정되어 있지 않습니다.\n설정 창으로 이동하시겠습니까?", "경로 미지정", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if(dr == DialogResult.OK) { OpenClientSettingDialog(); }
             return;
         }
 
-        if(false == ValidationPath(client_path, currentServer)) return;
+        if(false == ClientCreator.IsValidPath(this, client_path, slot == 1, server)) return;
 
         string version_current = VersionChecker.GetCurrentVersion(this, ConfigManager.GetConfig(configKey + '1'));
-        string version_latest = VersionChecker.GetLatestVersion(this, UrlVsn);
+        if (version_current.Length == 0) return;
+        string folder = server == Server.Main ? "Gersang_Server" : server == Server.Test ? "Test_Server" : "RnD_Server";
+        string version_latest = await VersionChecker.GetLatestVersionAsync(this, $"https://akgersang.xdn.kinxcdn.com/Gersang/Patch/{folder}/Client_Patch_File/Online/vsn.dat.gsz", token);
+        token.ThrowIfCancellationRequested();
+        if (version_latest.Length == 0) return;
         if(version_current != version_latest) {
             DialogResult dr = DialogResult.No;
             bool update = false;
@@ -1477,7 +1110,7 @@ public partial class Form1 : MaterialForm {
 
             if(dr == DialogResult.Yes || update == true) {
                 this.BeginInvoke(() => {
-                    using Form_Patcher form_Patcher = new(currentServer);
+                    using Form_Patcher form_Patcher = new(server);
 
                     try {
                         ModalOverlay.ShowDialog(this, form_Patcher);
@@ -1529,17 +1162,18 @@ public partial class Form1 : MaterialForm {
 
         if(!CanUseGameLaunchSocket()) return;
 
-        string param = (currentServer == Server.Main) ? "main" : (currentServer == Server.Test) ? "test" : "inak";
-        await webView_main.ExecuteScriptAsync(@"startRetry = setTimeout(""socketStart('" + param + @"')"", 2000);"); //소켓을 엽니다.
-        Process starter = new Process();
-        starter.StartInfo.FileName = value.ToString();
-        starter.EnableRaisingEvents = true;
-        starter.Exited += (sender, e) => {
-            Trace.WriteLine("게임 스타터가 종료됨.");
-            activateWebSideFunction_invoke();
-        };
-        deactivateWebSideFunction();
-        starter.Start();
+        string param = (server == Server.Main) ? "main" : (server == Server.Test) ? "test" : "inak";
+        await VerifyLaunchAccountAsync(accountId, token);
+        var core = webView_main!.CoreWebView2;
+        ulong document = accountBrowser!.DocumentId;
+        using var starter = Process.Start(new ProcessStartInfo(starterPath))
+            ?? throw new InvalidOperationException("게임 스타터를 시작하지 못했습니다.");
+        // Preserve the original socket startup delay without waiting for the external process to exit.
+        await Task.Delay(TimeSpan.FromSeconds(2), token);
+        accountBrowser.EnsureDocument(document, token);
+        await VerifyLaunchAccountAsync(accountId, token);
+        accountBrowser.EnsureDocument(document, token);
+        await core.ExecuteScriptAsync($"socketStart('{param}')");
     }
 
     private bool CanUseGameLaunchSocket() {
@@ -1575,11 +1209,6 @@ public partial class Form1 : MaterialForm {
         }
     }
 
-    private bool ValidationPath(string client_path, Server server) {
-        bool isOrg = currentClient == Client.Client1;
-        return ClientCreator.IsValidPath(this, client_path, isOrg, server);
-    }
-
     private void OpenGersangStarterInstallDialog() {
         if(MessageBox.Show("GersangGameStarter가 설치되어 있지 않습니다.\n다운로드 받으시겠습니까? (거상 공식 다운로드 링크입니다)", "게임 실행 실패", MessageBoxButtons.YesNo, MessageBoxIcon.Error) == DialogResult.Yes) {
             try {
@@ -1591,107 +1220,6 @@ public partial class Form1 : MaterialForm {
         } else {
             MessageBox.Show("거상 홈페이지 -> 자료실 -> 클라이언트 -> GersangGameStarter 수동 설치\n위 경로에서 거상 실행기를 다운로드 받으셔야 게임 실행이 가능합니다.", "게임 실행 실패", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-    }
-
-    private void SwitchClick(MaterialSwitch sender) {
-        if(isWebFunctionDeactivated) {
-            Trace.WriteLine("웹 로딩 중 스위치 작동이 불가능 합니다.");
-            return;
-        }
-
-        MaterialSwitch materialSwitch = sender;
-        string name = materialSwitch.Name;
-        currentClient = (Client)Byte.Parse(name.Substring(name.Length - 1));
-
-        //로그아웃
-        if(materialSwitch.Checked) {
-            Trace.WriteLine("로그아웃 합니다.");
-            webView_main.CoreWebView2.Navigate(url_logout);
-            materialSwitch.CheckState = CheckState.Unchecked;
-            currentState = State.None;
-            currentClient = Client.None;
-            return;
-        }
-
-        if(this.currentState == State.LoggedIn) {
-            Trace.WriteLine("다른 계정에 로그인 하기 위해 로그아웃 합니다.");
-
-            materialSwitch_login_1.CheckState = CheckState.Unchecked;
-            materialSwitch_login_2.CheckState = CheckState.Unchecked;
-            materialSwitch_login_3.CheckState = CheckState.Unchecked;
-
-            if(materialSwitch.Tag.ToString().Contains("SNS_")) {
-                currentState = State.LoginOtherSNS;
-                sns_platform = materialSwitch.Tag.ToString()!;
-            } else {
-                currentState = State.LoginOther;
-            }
-
-            webView_main.CoreWebView2.Navigate(url_logout);
-            return;
-        }
-
-        if(materialSwitch.Tag == null || materialSwitch.Tag.ToString().Length == 0 || materialSwitch.Tag.ToString().Contains("계정 미선택")) {
-            MessageBox.Show("로그인 할 계정이 선택되지 않았습니다.", "계정 미설정", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-
-        if(materialSwitch.Tag.ToString().Contains("SNS_")) {
-            SNS_Login(materialSwitch.Tag.ToString()!);
-            return;
-        }
-
-        string[] account = materialSwitch.Tag.ToString().Split(';');
-        Login(account[0], account[1]);
-    }
-
-    private async void SNS_Login(string platform) {
-        if(platform == "SNS_네이버")
-            await webView_main.ExecuteScriptAsync("document.getElementById('btn_naver').click()");
-        else if(platform == "SNS_카카오")
-            await webView_main.ExecuteScriptAsync("document.getElementById('btn_kakao').click()");
-        else if(platform == "SNS_구글")
-            await webView_main.ExecuteScriptAsync("document.getElementById('btn_google').click()");
-        else {
-            MessageBox.Show("SNS 로그인에 실패하였습니다. 관리자에게 문의해주세요.", "SNS 로그인 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-
-        currentState = State.LoggedIn;
-    }
-
-    private async void Login(string id, string protected_pw) {
-        try {
-            await webView_main.ExecuteScriptAsync("document.getElementById('GSuserID').value = '" + id + "'");
-            await webView_main.ExecuteScriptAsync("document.getElementById('GSuserPW').value = '" + EncryptionSupporter.Unprotect(protected_pw) + "'");
-        } catch(CryptographicException e) {
-            //사용자가 암호화된 패스워드가 포함된 설정파일을 타 PC로 복사 후 사용 시 발생하는 오류
-            Trace.WriteLine(e.Message);
-            MessageBox.Show("계정정보를 타 PC로 옮긴 것으로 확인되었습니다.\n계정 정보 유출 방지를 위해 모든 계정 정보를 초기화 합니다.", "패스워드 복호화 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            currentClient = Client.None;
-            currentState = State.None;
-            ClearAccount();
-            return;
-        }
-
-        await webView_main.ExecuteScriptAsync("document.getElementById('btn_Login').click()");
-        currentState = State.LoggedIn;
-    }
-
-    private void ClearAccount() {
-        string temp = ConfigManager.GetConfig("account_list");
-        string[] account_list = temp.Remove(temp.Length - 1, 1).Split(';');
-        foreach (var item in account_list) {
-            ConfigManager.RemoveConfig(item);
-            ConfigManager.RemoveConfig(item + "_nickname");
-        }
-        ConfigManager.SetConfig("account_list", "");
-
-        ConfigManager.SetConfig("current_comboBox_index_preset_1", "0;0;0");
-        ConfigManager.SetConfig("current_comboBox_index_preset_2", "0;0;0");
-        ConfigManager.SetConfig("current_comboBox_index_preset_3", "0;0;0");
-        ConfigManager.SetConfig("current_comboBox_index_preset_4", "0;0;0");
-        LoadAccountComboBox();
     }
 
     private void OpenShortcuttSettingDialog() {
@@ -1716,6 +1244,7 @@ public partial class Form1 : MaterialForm {
     }
 
     private void OpenAccountSettingDialog() {
+        if (accountBusy) return;
         using Form_AccountSetting dialog_accountSetting = new();
 
         try {

@@ -6,17 +6,21 @@ UI-independent code shared by the Windows 10 1809+ x64 applications. Applies to 
 
 [GersangSite](GersangWebsite/GersangSite.cs) defines official URLs and matches HTTPS hosts and page paths. [GersangLoginScripts](GersangWebsite/Authentication/GersangLoginScripts.cs) builds login and OTP scripts. [GersangLoginMessage](GersangWebsite/Authentication/GersangLoginMessage.cs) classifies site messages. The host validates the current document, runs scripts and handles prompts.
 
-[LoginAttempt](GersangWebsite/Authentication/LoginAttempt.cs) tracks one browser or game login without holding credentials. Call `CheckSession` after session preparation and `Observe` for subsequent documents. Mark form submissions immediately before executing their scripts, since navigation can start before the script call returns. Discard the attempt when it ends. A game login completed off the main page requires one more account check on the main page before launch.
+[LoginAttempt](GersangWebsite/Authentication/LoginAttempt.cs) tracks one browser or game login. After session preparation, call `CheckSession`. Only a confirmed sign-out on an allowed page permits credential submission. The shared submission methods validate the document between scripts and mark the submission before navigation can start.
 
-Each [OTP prompt](GersangWebsite/Authentication/OtpPrompt.cs) belongs to a login and navigation ID. Link its token to the input dialog and release that exact prompt in a finally block. Report document replacement through `OnDocumentChanged`. A failure notice belongs to the last submission, independent of document changes. After acknowledging it, request a retry on the current ready OTP document or wait for the next one.
+[LoginFlow](GersangWebsite/Authentication/LoginFlow.cs) follows WinUI's document events. An inconclusive intermediate document returns `Wait` without scheduling a navigation. Only a verified off-main game login with a pending launch requests account preparation. Check request ownership after that await and require the same account on the main page. The flow releases the exact [OTP prompt](GersangWebsite/Authentication/OtpPrompt.cs) after its dialog closes.
+
+[WinForms](../GersangStation.Winform/GersangStation/Modules/LoginRequest.cs) dispatches WebView events to the active request and defers modal dialogs until the callback returns. If submission leaves the same document open, a matching cookie can trigger a fresh main-page check. Login still requires the authenticated page and matching member ID.
 
 ### Account sessions
 
-[AccountSessionManager](GersangWebsite/AccountSessions/AccountSessionManager.cs) keeps per-account cookie copies in memory for one browser profile. WinUI supplies an [IAccountSessionBrowser](GersangWebsite/AccountSessions/IAccountSessionBrowser.cs) adapter for WebView2. Keep the manager on the browser thread and serialize switches. The host owns document readiness, cancellation, credentials, OTP, and return navigation.
+[AccountSessionManager](GersangWebsite/AccountSessions/AccountSessionManager.cs) keeps per-account cookie copies in memory for one browser profile. WinUI and [WinForms](../GersangStation.Winform/GersangStation/Modules/AccountBrowser.cs) supply [IAccountSessionBrowser](GersangWebsite/AccountSessions/IAccountSessionBrowser.cs) adapters for WebView2. Keep the manager on the browser thread and serialize switches. The host supplies document readiness, lifetime cancellation, credential retrieval, dialogs and return navigation.
+
+For interactive sign-in without a known member ID, use `PrepareNewSessionAsync` to leave the previous account without signing it out. Bind the provider to a member only after the official site confirms the ID.
 
 Only save a confirmed login whose member ID matches the live cookies. An unknown result retries the main page once and preserves saved sessions. A confirmed sign-out invalidates the active account. Call `Forget` when removing an account and `Clear` on profile cleanup or disposal.
 
-Run `dotnet run --file tools/AccountSessionChecks.cs` from the repository root to exercise the policies with an in-memory browser. See the [WinUI browser contract](../GersangStation.WinUI/docs/browser-session.md) for host behavior.
+Run `dotnet run --file tools/AccountSessionChecks.cs` from the repository root to exercise the policies with an in-memory browser. Run `dotnet run --project tools/WinFormsLoginChecks` for WinForms event handling. See the [WinUI browser contract](../GersangStation.WinUI/docs/browser-session.md) for host behavior.
 
 ## Mouse confinement
 
