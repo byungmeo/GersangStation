@@ -29,7 +29,7 @@
 
 거상 스테이션 미니 버전입니다.<br>
 
-![image](https://user-images.githubusercontent.com/37506142/214721564-b6edc371-e54a-483f-a797-fdaee073cec2.png)<br>
+<img width="412" height="320" alt="image" src="https://github.com/user-attachments/assets/121a8aca-af84-46c4-a42c-bf05e7b72c50" /><br>
 [다운로드](https://github.com/byungmeo/GersangStation/releases/latest)
 
 # 📖 Wiki
