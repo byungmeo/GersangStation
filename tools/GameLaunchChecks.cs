@@ -35,6 +35,14 @@ Check(!CanAdd(3, 200), "PID already tracked");
 Check(CanAdd(3, 300), "available third slot");
 Check(IsProcessAlive(Environment.ProcessId), "live process");
 Check(!IsProcessAlive(Environment.ProcessId, DateTimeOffset.UnixEpoch), "reused PID with different creation time");
+Check(!IsProcessAlive(Environment.ProcessId, DateTimeOffset.UnixEpoch, installed), "game PID creation mismatch takes priority");
+Check(!MatchesGameFallback("Other", null, installed), "unknown creation time and different process name");
+Check(!MatchesGameFallback("Gersang", GetGameExecutablePath(installed + "2"), installed),
+    "unknown creation time and different installation");
+Check(!MatchesGameFallback(null, expected + ".other", installed), "path mismatch alone releases slot");
+Check(MatchesGameFallback("GERSANG", expected.ToUpperInvariant(), installed), "matching fallback ignores case");
+Check(MatchesGameFallback("Gersang", null, installed) && MatchesGameFallback(null, expected, installed) &&
+    MatchesGameFallback(null, null, installed), "unreadable game details alone do not release slot");
 Check(CheckLaunchPath(installed, [-1, -2, -3]) == GameLaunchBlock.ProcessLimit, "unmapped processes count toward limit");
 
 var idle = LaunchButtonState.Resolve(false, false, true);

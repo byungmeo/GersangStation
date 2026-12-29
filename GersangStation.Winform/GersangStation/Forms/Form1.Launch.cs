@@ -9,7 +9,7 @@ public partial class Form1 {
     private int pendingSlot;
 
     private void InitializeGameMonitor() {
-        gameMonitor = new(browserLifetime.Token, RefreshLaunchButtons);
+        gameMonitor = new(browserLifetime.Token, TryRefreshLaunchButtons);
         gameMonitor.LoadPaths();
         RefreshLaunchButtons();
         _ = gameMonitor.MonitorAsync();
@@ -23,11 +23,14 @@ public partial class Form1 {
         return (socialMembers.GetValueOrDefault(combo.Text), combo.Text);
     }
 
-    private void RefreshLaunchButtons() {
-        if (gameMonitor == null || loadingAccounts || browserLifetime.IsCancellationRequested) return;
+    private void RefreshLaunchButtons() => gameMonitor?.RefreshButtons();
+
+    private bool TryRefreshLaunchButtons() {
+        if (gameMonitor == null || loadingAccounts || browserLifetime.IsCancellationRequested) return false;
         Update(1, button_start_1, toolStripMenuItem_start_1);
         Update(2, button_start_2, toolStripMenuItem_start_2);
         Update(3, button_start_3, toolStripMenuItem_start_3);
+        return true;
 
         void Update(int slot, LaunchButton button, ToolStripMenuItem menu) {
             bool running = gameMonitor.IsRunning(slot);

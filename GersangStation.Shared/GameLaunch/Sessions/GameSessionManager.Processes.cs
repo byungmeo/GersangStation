@@ -74,7 +74,7 @@ public sealed partial class GameSessionManager<TServer>
             if (session.State != GameClientState.Running || !session.GameProcessId.HasValue)
                 continue;
 
-            if (IsProcessAlive(session.GameProcessId.Value, session.StartedAt))
+            if (IsProcessAlive(session.GameProcessId.Value, session.StartedAt, session.InstallPath))
                 continue;
 
             RemoveSession(session, "Gersang.exe 종료 감지");

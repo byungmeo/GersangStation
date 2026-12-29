@@ -11,13 +11,14 @@ internal sealed class GameMonitor {
     private readonly GameSessionManager<Server> sessions = new();
     private Dictionary<string, ClientSlot?> paths = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationToken lifetime;
-    private readonly Action changed;
+    private readonly Func<bool> tryRefreshButtons;
+    private int? renderedVersion;
     private int generation;
     private bool discovering;
 
-    internal GameMonitor(CancellationToken lifetime, Action changed) {
+    internal GameMonitor(CancellationToken lifetime, Func<bool> tryRefreshButtons) {
         this.lifetime = lifetime;
-        this.changed = changed;
+        this.tryRefreshButtons = tryRefreshButtons;
     }
 
     internal bool IsRunning(int number) => sessions.GetRunningClient(number - 1) != null;
@@ -50,18 +51,26 @@ internal sealed class GameMonitor {
         finally { sessions.Dispose(); }
     }
 
+    internal void RefreshButtons() {
+        // A skipped or failed render must be retried even if the sessions no longer change.
+        int version = sessions.Version;
+        renderedVersion = null;
+        if (tryRefreshButtons()) renderedVersion = version;
+    }
+
     private async Task RefreshAsync() {
         var configured = paths;
         int version = generation;
-        int before = sessions.Version;
-        await Task.Run(async () => {
-            sessions.RefreshSessions();
-            await sessions.DiscoverExternalGamesAsync(() => Volatile.Read(ref generation),
-                requested => Task.FromResult<IReadOnlyDictionary<string, ClientSlot?>?>(
-                    requested == version ? configured : null), lifetime);
-        }, lifetime);
-        lifetime.ThrowIfCancellationRequested();
-        if (sessions.Version != before) changed();
+        try {
+            await Task.Run(async () => {
+                sessions.RefreshSessions();
+                await sessions.DiscoverExternalGamesAsync(() => Volatile.Read(ref generation),
+                    requested => Task.FromResult<IReadOnlyDictionary<string, ClientSlot?>?>(
+                        requested == version ? configured : null), lifetime);
+            }, lifetime);
+        } finally {
+            if (!lifetime.IsCancellationRequested && renderedVersion != sessions.Version) RefreshButtons();
+        }
     }
 
     internal GameSession Reserve(Server server, int number, string? account, string path) {
@@ -112,7 +121,7 @@ internal sealed class GameMonitor {
             if (session.State == GameClientState.Starting)
                 sessions.RemoveSession(session, "게임 실행 확인 종료");
             discovering = false;
-            if (!lifetime.IsCancellationRequested) changed();
+            if (!lifetime.IsCancellationRequested) RefreshButtons();
         }
     }
 }

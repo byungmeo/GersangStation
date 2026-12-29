@@ -102,18 +102,53 @@ public static class GameProcesses
         return processIds;
     }
 
-    public static bool IsProcessAlive(int processId, DateTimeOffset? expectedStartTime = null)
+    public static bool IsProcessAlive(int processId, DateTimeOffset? expectedStartTime = null,
+        string? gameInstallPath = null)
     {
         try
         {
             using Process process = Process.GetProcessById(processId);
-            return !process.HasExited && (expectedStartTime is null ||
-                TryGetProcessStartTime(process) is not DateTimeOffset startedAt || startedAt == expectedStartTime);
+            try
+            {
+                if (process.HasExited) return false;
+            }
+            catch (System.ComponentModel.Win32Exception) when (gameInstallPath != null)
+            {
+                // Access to a running game can be restricted. Check the remaining identity evidence.
+            }
+
+            if (expectedStartTime == null) return true;
+            if (TryGetProcessStartTime(process) is DateTimeOffset startedAt)
+                return startedAt == expectedStartTime;
+            if (gameInstallPath == null) return true;
+
+            string? path = TryGetExecutablePath(processId, out var created);
+            if (created.HasValue) return created == expectedStartTime;
+
+            string? name = null;
+            try { name = process.ProcessName; }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            return MatchesGameFallback(name, path, gameInstallPath);
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             return false;
         }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return gameInstallPath != null;
+        }
+    }
+
+    // Without a creation time, release a slot only on a confirmed mismatch.
+    public static bool MatchesGameFallback(string? processName, string? executablePath, string installPath)
+    {
+        if (!string.IsNullOrEmpty(processName) &&
+            !string.Equals(processName, GameProcessName, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return string.IsNullOrEmpty(executablePath) || GetGameExecutablePath(installPath) is not string expected ||
+            string.Equals(executablePath, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     public static DateTimeOffset? TryGetProcessStartTime(Process process)
