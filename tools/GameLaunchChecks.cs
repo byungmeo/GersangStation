@@ -3,6 +3,7 @@
 #:property Platform=x64
 #:property PublishAot=false
 using GersangStation.Shared.GameLaunch;
+using GersangStation.Shared.GameWindows.Placement;
 using GersangStation.Shared.GameWindows.Switching;
 using GersangStation.Shared.MouseConfinement;
 using static GersangStation.Shared.GameLaunch.GameProcesses;
@@ -109,6 +110,26 @@ var dave = manager.GetSession(new(1, 1), "dave")!;
 Check(manager.PromoteSessionToRunning(dave, 103, now) &&
     manager.WindowClients is [{ ClientIndex: 0, GameProcessId: 102 }, { ClientIndex: 1, GameProcessId: 103 }],
     "window clients ordered by global slot across servers");
+var placement = GameWindowPlacementSettings.Default;
+Check(!placement.IsEnabled && !placement.MoveOnLaunch && placement.AutoMoveClients == 7 &&
+    !placement.ShouldMoveOnLaunch(0), "window placement disabled by default");
+var enabled = placement with { IsEnabled = true, MoveOnLaunch = true };
+for (int mask = 0; mask <= GameWindowPlacementSettings.AllClients; mask++) {
+    var selection = enabled with { AutoMoveClients = mask };
+    Check(Enumerable.Range(0, 3).All(i => selection.ShouldMoveOnLaunch(i) == ((mask & (1 << i)) != 0)),
+        $"automatic window placement mask {mask}");
+}
+Check(!(enabled with { IsEnabled = false }).ShouldMoveOnLaunch(0) &&
+    !(enabled with { MoveOnLaunch = false }).ShouldMoveOnLaunch(0), "both window placement switches required");
+var positions = enabled.WithPosition(0, new(-920, 80)).WithPosition(1, new(20, -760));
+Check(positions.GetPosition(0).X == -920 && positions.GetPosition(1).Y == -760 &&
+    positions.WithPosition(0, default).GetPosition(0) == default &&
+    positions.WithPosition(0, default).GetPosition(1) == positions.GetPosition(1), "reset only selected window position");
+int launchChecks = 0;
+await GameWindowPlacement.MoveOnLaunchAsync(-1, 0, () => { launchChecks++; return false; },
+    () => enabled, CancellationToken.None);
+Check(launchChecks == 1, "stop waiting for a window when its slot changes");
+
 var mouse = MouseConfinementSettings.Default;
 Check(!mouse.IsEnabled && mouse.Clients == 7 && mouse.Offsets == new MouseConfinementOffsets(2, 2, 2, 2),
     "mouse defaults disabled for all three slots with two-pixel insets");

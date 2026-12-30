@@ -1,4 +1,5 @@
-﻿using GersangStation.Shared.MouseConfinement;
+﻿using GersangStation.Shared.GameWindows.Placement;
+using GersangStation.Shared.MouseConfinement;
 using IWshRuntimeLibrary;
 using System.Configuration;
 using System.Text;
@@ -43,6 +44,7 @@ internal static partial class ConfigManager {
             { "prev_announcement", "" },
             { "last_seen_announcement_id", "" },
             { MouseConfinementKey, FormatMouseConfinement(MouseConfinementSettings.Default) },
+            { GameWindowPlacementKey, FormatGameWindowPlacement(GameWindowPlacementSettings.Default) },
             { "use_symbolic", "True" }
         };
 

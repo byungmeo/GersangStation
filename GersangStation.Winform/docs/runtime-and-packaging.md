@@ -14,6 +14,12 @@ Read only the section relevant to the change. Paths below are relative to `Gersa
 
 `GersangStation/Modules/MouseConfinementController.cs` applies the shared slot selection and edge offsets on the form thread. `ConfigManager` stores `mouse_confinement` as `enabled;clients;left;top;right;bottom`. The second field is a bitmask. Slots 1, 2 and 3 contribute 1, 2 and 4 respectively, so 0 selects no slots and 7 selects all three. Confinement defaults to off. Engine behavior and runtime validation are defined in the [shared contract](../../GersangStation.Shared/README.md).
 
+## Game window placement
+
+`game_window_placement` stores `enabled;move_on_launch;clients;x1;y1;x2;y2;x3;y3`. Coordinates are signed screen coordinates for each global slot. The client bitmask uses the same 1, 2 and 4 values as mouse confinement. Both switches default to off.
+
+Only a station launch triggers [automatic placement](../../GersangStation.Shared/GameWindows/Placement/GameWindowPlacement.cs). Manual actions can also target assigned external clients. Recovery resets the saved coordinates to (0, 0) even without a running game. If the game is running, it requests a move to the main form's position.
+
 ## Updater
 
 `GersangStationMiniUpdator/UpdateRunner.cs` skips `*.config` and its own running files. Keep that protection.
