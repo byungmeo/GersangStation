@@ -11,6 +11,7 @@ public partial class Form1 {
     private void InitializeGameMonitor() {
         gameMonitor = new(browserLifetime.Token, TryRefreshLaunchButtons);
         gameMonitor.LoadPaths();
+        InitializeMouseConfinement(gameMonitor);
         RefreshLaunchButtons();
         _ = gameMonitor.MonitorAsync();
     }

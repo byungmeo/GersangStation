@@ -60,7 +60,6 @@ internal static class Program {
 
         Logger.Log("Application.Run(new Form1())");
         Application.Run(new Form1());
-        ClipMouse.Stop(true);
     }
 
     private static bool IsSameLegacyProcess(Process process, int currentProcessId, string currentProcessPath) {

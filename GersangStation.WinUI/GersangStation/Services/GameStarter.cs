@@ -56,6 +56,7 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
     }
 
     public IReadOnlyList<GameClientActivitySnapshot> ActiveClients => _sessions.ActiveClients;
+    internal IReadOnlyList<GameClientActivitySnapshot> WindowClients => _sessions.WindowClients;
     public int ActiveClientCount => _sessions.ActiveClientCount;
     public int RunningClientCount => _sessions.RunningClientCount;
     internal GameLaunchFailure CheckLaunch(int index, string account) => _sessions.CheckLaunch(index, account);
@@ -253,11 +254,12 @@ public sealed partial class GameStarter : IDisposable, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 버튼 상태 계산에 필요한 공개 속성 변경을 한 번에 알립니다.
+    /// 실행 버튼과 창 제어 서비스에 세션 변경을 알립니다.
     /// </summary>
     private void NotifySessionsChanged()
     {
         OnPropertyChanged(nameof(ActiveClients));
+        OnPropertyChanged(nameof(WindowClients));
         OnPropertyChanged(nameof(ActiveClientCount));
         OnPropertyChanged(nameof(RunningClientCount));
     }

@@ -1,5 +1,4 @@
 using Core;
-using Core.Models;
 using GersangStation.Diagnostics;
 using GersangStation.Shared.GameWindows.Switching;
 using Microsoft.UI.Dispatching;
@@ -99,7 +98,7 @@ public sealed class WindowSwitchService : IDisposable
 
     private void OnGameStarterPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(GameStarter.ActiveClients))
+        if (e.PropertyName == nameof(GameStarter.WindowClients))
         {
             _dispatcher.TryEnqueue(() =>
             {
@@ -111,8 +110,7 @@ public sealed class WindowSwitchService : IDisposable
 
     private void RefreshClients()
     {
-        _engine.SetClients(_gameStarter.ActiveClients
-            .Where(snapshot => snapshot.State == GameClientState.Running && snapshot.GameProcessId.HasValue)
+        _engine.SetClients(_gameStarter.WindowClients
             .Select(snapshot => new WindowSwitchClient(snapshot.ClientIndex, snapshot.GameProcessId!.Value)));
         UpdateTimer();
     }

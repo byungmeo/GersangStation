@@ -1,4 +1,5 @@
 global using GameSession = GersangStation.Shared.GameLaunch.GameSessionManager<GersangStation.Form1.Server>.LaunchSession;
+using GameClientActivitySnapshot = GersangStation.Shared.GameLaunch.GameClientActivitySnapshot<GersangStation.Form1.Server>;
 using ClientSlot = GersangStation.Shared.GameLaunch.GameClientSlot<GersangStation.Form1.Server>;
 using GersangStation.Shared.GameLaunch;
 using GersangStation.Shared.GersangWebsite.Authentication;
@@ -21,7 +22,23 @@ internal sealed class GameMonitor {
         this.tryRefreshButtons = tryRefreshButtons;
     }
 
-    internal bool IsRunning(int number) => sessions.GetRunningClient(number - 1) != null;
+    // Session events can originate on the discovery worker. UI consumers must dispatch to the form.
+    internal event Action? Changed {
+        add => sessions.Changed += value;
+        remove => sessions.Changed -= value;
+    }
+
+    internal event Action<GameClientActivitySnapshot>? StationClientStarted {
+        add => sessions.StationClientStarted += value;
+        remove => sessions.StationClientStarted -= value;
+    }
+
+    internal IReadOnlyList<GameClientActivitySnapshot> ActiveClients => sessions.ActiveClients;
+    internal IReadOnlyList<GameClientActivitySnapshot> WindowClients => sessions.WindowClients;
+
+    // Shared snapshots and window services use zero-based indices. Form buttons use numbers 1–3.
+    internal GameClientActivitySnapshot? GetRunningClient(int clientIndex) => sessions.GetRunningClient(clientIndex);
+    internal bool IsRunning(int number) => GetRunningClient(number - 1) != null;
     internal GameLaunchFailure CheckLaunch(int number, string? id) =>
         sessions.CheckLaunch(number - 1, LoginIdComparer.NormalizeForComparison(id));
 

@@ -53,14 +53,14 @@
             radio_preset_2 = new MaterialSkin.Controls.MaterialRadioButton();
             radio_preset_1 = new MaterialSkin.Controls.MaterialRadioButton();
             tabPage_extension = new TabPage();
-            linkLabel_clipInformation = new LinkLabel();
-            checkBox_onlyFirstClip = new CheckBox();
-            label1 = new Label();
-            checkBox_clipDisableHotKey = new CheckBox();
-            checkBox_clipToggleHotKey = new CheckBox();
-            textBox_clipToggleHotKey = new TextBox();
-            img_help_clip = new PictureBox();
-            materialCheckbox_mouseClip = new MaterialSkin.Controls.MaterialCheckbox();
+            tableLayoutPanel_extension = new TableLayoutPanel();
+            tableLayoutPanel_extensionRows = new TableLayoutPanel();
+            materialCheckbox_extension_mouseConfinement = new MaterialSkin.Controls.MaterialCheckbox();
+            materialCheckbox_extension_windowSwitch = new MaterialSkin.Controls.MaterialCheckbox();
+            materialCheckbox_extension_windowPlacement = new MaterialSkin.Controls.MaterialCheckbox();
+            materialButton_extension_mouseConfinement = new MaterialSkin.Controls.MaterialButton();
+            materialButton_extension_windowSwitch = new MaterialSkin.Controls.MaterialButton();
+            materialButton_extension_windowPlacement = new MaterialSkin.Controls.MaterialButton();
             tabPage_settings = new TabPage();
             tableLayoutPanel_settings = new TableLayoutPanel();
             flowLayoutPanel_settings = new FlowLayoutPanel();
@@ -100,12 +100,12 @@
             toolStripMenuItem_start_3 = new ToolStripMenuItem();
             toolStripSeparator2 = new ToolStripSeparator();
             toolStripMenuItem_exit = new ToolStripMenuItem();
-            notifyIcon2 = new NotifyIcon(components);
             materialTabControl1.SuspendLayout();
             tabPage_home.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBox2).BeginInit();
             tabPage_extension.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)img_help_clip).BeginInit();
+            tableLayoutPanel_extension.SuspendLayout();
+            tableLayoutPanel_extensionRows.SuspendLayout();
             tabPage_settings.SuspendLayout();
             tableLayoutPanel_settings.SuspendLayout();
             flowLayoutPanel_settings.SuspendLayout();
@@ -590,116 +590,142 @@
             // 
             // tabPage_extension
             // 
+            tabPage_extension.AutoScroll = true;
             tabPage_extension.BackColor = Color.White;
-            tabPage_extension.Controls.Add(linkLabel_clipInformation);
-            tabPage_extension.Controls.Add(checkBox_onlyFirstClip);
-            tabPage_extension.Controls.Add(label1);
-            tabPage_extension.Controls.Add(checkBox_clipDisableHotKey);
-            tabPage_extension.Controls.Add(checkBox_clipToggleHotKey);
-            tabPage_extension.Controls.Add(textBox_clipToggleHotKey);
-            tabPage_extension.Controls.Add(img_help_clip);
-            tabPage_extension.Controls.Add(materialCheckbox_mouseClip);
+            tabPage_extension.Controls.Add(tableLayoutPanel_extension);
             tabPage_extension.ImageKey = "extension.png";
             tabPage_extension.Location = new Point(4, 31);
             tabPage_extension.Name = "tabPage_extension";
+            tabPage_extension.Padding = new Padding(3);
             tabPage_extension.Size = new Size(398, 218);
             tabPage_extension.TabIndex = 6;
             tabPage_extension.Text = "추가기능";
-            // 
-            // linkLabel_clipInformation
-            // 
-            linkLabel_clipInformation.AutoSize = true;
-            linkLabel_clipInformation.Location = new Point(208, 20);
-            linkLabel_clipInformation.Name = "linkLabel_clipInformation";
-            linkLabel_clipInformation.Size = new Size(55, 15);
-            linkLabel_clipInformation.TabIndex = 11;
-            linkLabel_clipInformation.TabStop = true;
-            linkLabel_clipInformation.Text = "사용방법";
-            linkLabel_clipInformation.LinkClicked += linkLabel_clipInformation_LinkClicked;
-            // 
-            // checkBox_onlyFirstClip
-            // 
-            checkBox_onlyFirstClip.AutoSize = true;
-            checkBox_onlyFirstClip.Enabled = false;
-            checkBox_onlyFirstClip.Location = new Point(36, 72);
-            checkBox_onlyFirstClip.Name = "checkBox_onlyFirstClip";
-            checkBox_onlyFirstClip.Size = new Size(238, 19);
-            checkBox_onlyFirstClip.TabIndex = 8;
-            checkBox_onlyFirstClip.Text = "처음으로 누른 거상 창만 마우스 가두기";
-            checkBox_onlyFirstClip.UseVisualStyleBackColor = true;
-            checkBox_onlyFirstClip.CheckedChanged += checkBox_onlyFirstClip_CheckedChanged;
-            // 
-            // label1
-            // 
-            label1.AutoSize = true;
-            label1.ForeColor = Color.Red;
-            label1.Location = new Point(36, 120);
-            label1.Name = "label1";
-            label1.Size = new Size(249, 45);
-            label1.TabIndex = 7;
-            label1.Text = "※ 보안 문제로 거상 창이 활성화된 상태에서 \r\n    ON / OFF 단축키 사용은 불가능합니다.\r\n    (일시 해제 단축키 사용 권장)";
-            // 
-            // checkBox_clipDisableHotKey
-            // 
-            checkBox_clipDisableHotKey.AutoSize = true;
-            checkBox_clipDisableHotKey.Enabled = false;
-            checkBox_clipDisableHotKey.Location = new Point(36, 48);
-            checkBox_clipDisableHotKey.Name = "checkBox_clipDisableHotKey";
-            checkBox_clipDisableHotKey.Size = new Size(213, 19);
-            checkBox_clipDisableHotKey.TabIndex = 3;
-            checkBox_clipDisableHotKey.Text = "일시 해제 단축키 사용 (Alt키 고정)";
-            checkBox_clipDisableHotKey.UseVisualStyleBackColor = true;
-            checkBox_clipDisableHotKey.CheckedChanged += checkBox_clipDisableHotKey_CheckedChanged;
-            // 
-            // checkBox_clipToggleHotKey
-            // 
-            checkBox_clipToggleHotKey.AutoSize = true;
-            checkBox_clipToggleHotKey.Enabled = false;
-            checkBox_clipToggleHotKey.Location = new Point(36, 96);
-            checkBox_clipToggleHotKey.Name = "checkBox_clipToggleHotKey";
-            checkBox_clipToggleHotKey.Size = new Size(210, 19);
-            checkBox_clipToggleHotKey.TabIndex = 1;
-            checkBox_clipToggleHotKey.Text = "ON / OFF 단축키 사용 (조합 가능)";
-            checkBox_clipToggleHotKey.UseVisualStyleBackColor = true;
-            checkBox_clipToggleHotKey.CheckedChanged += checkBox_clipToggleHotKey_CheckedChanged;
-            // 
-            // textBox_clipToggleHotKey
-            // 
-            textBox_clipToggleHotKey.Enabled = false;
-            textBox_clipToggleHotKey.Location = new Point(252, 93);
-            textBox_clipToggleHotKey.Name = "textBox_clipToggleHotKey";
-            textBox_clipToggleHotKey.ReadOnly = true;
-            textBox_clipToggleHotKey.Size = new Size(80, 23);
-            textBox_clipToggleHotKey.TabIndex = 2;
-            textBox_clipToggleHotKey.TextAlign = HorizontalAlignment.Center;
-            textBox_clipToggleHotKey.KeyDown += textBox_hotKey_KeyDown;
-            // 
-            // img_help_clip
-            // 
-            img_help_clip.Image = (Image)resources.GetObject("img_help_clip.Image");
-            img_help_clip.Location = new Point(181, 17);
-            img_help_clip.Name = "img_help_clip";
-            img_help_clip.Size = new Size(20, 20);
-            img_help_clip.SizeMode = PictureBoxSizeMode.StretchImage;
-            img_help_clip.TabIndex = 6;
-            img_help_clip.TabStop = false;
-            // 
-            // materialCheckbox_mouseClip
-            // 
-            materialCheckbox_mouseClip.AutoSize = true;
-            materialCheckbox_mouseClip.Depth = 0;
-            materialCheckbox_mouseClip.Location = new Point(16, 8);
-            materialCheckbox_mouseClip.Margin = new Padding(0);
-            materialCheckbox_mouseClip.MouseLocation = new Point(-1, -1);
-            materialCheckbox_mouseClip.MouseState = MaterialSkin.MouseState.HOVER;
-            materialCheckbox_mouseClip.Name = "materialCheckbox_mouseClip";
-            materialCheckbox_mouseClip.ReadOnly = false;
-            materialCheckbox_mouseClip.Ripple = true;
-            materialCheckbox_mouseClip.Size = new Size(160, 37);
-            materialCheckbox_mouseClip.TabIndex = 0;
-            materialCheckbox_mouseClip.Text = "향상된 마우스 가두기";
-            materialCheckbox_mouseClip.UseVisualStyleBackColor = true;
-            materialCheckbox_mouseClip.CheckedChanged += materialCheckbox_mouseClip_CheckedChanged;
+            //
+            // tableLayoutPanel_extension
+            //
+            tableLayoutPanel_extension.ColumnCount = 1;
+            tableLayoutPanel_extension.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            tableLayoutPanel_extension.Controls.Add(tableLayoutPanel_extensionRows, 0, 0);
+            tableLayoutPanel_extension.Dock = DockStyle.Fill;
+            tableLayoutPanel_extension.Name = "tableLayoutPanel_extension";
+            tableLayoutPanel_extension.RowCount = 1;
+            tableLayoutPanel_extension.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            tableLayoutPanel_extension.TabIndex = 0;
+            //
+            // tableLayoutPanel_extensionRows
+            //
+            tableLayoutPanel_extensionRows.Anchor = AnchorStyles.None;
+            tableLayoutPanel_extensionRows.AutoSize = true;
+            tableLayoutPanel_extensionRows.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            tableLayoutPanel_extensionRows.ColumnCount = 2;
+            tableLayoutPanel_extensionRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tableLayoutPanel_extensionRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tableLayoutPanel_extensionRows.Controls.Add(materialCheckbox_extension_mouseConfinement, 0, 0);
+            tableLayoutPanel_extensionRows.Controls.Add(materialButton_extension_mouseConfinement, 1, 0);
+            tableLayoutPanel_extensionRows.Controls.Add(materialCheckbox_extension_windowSwitch, 0, 1);
+            tableLayoutPanel_extensionRows.Controls.Add(materialButton_extension_windowSwitch, 1, 1);
+            tableLayoutPanel_extensionRows.Controls.Add(materialCheckbox_extension_windowPlacement, 0, 2);
+            tableLayoutPanel_extensionRows.Controls.Add(materialButton_extension_windowPlacement, 1, 2);
+            tableLayoutPanel_extensionRows.Margin = new Padding(0);
+            tableLayoutPanel_extensionRows.Name = "tableLayoutPanel_extensionRows";
+            tableLayoutPanel_extensionRows.RowCount = 3;
+            tableLayoutPanel_extensionRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tableLayoutPanel_extensionRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tableLayoutPanel_extensionRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tableLayoutPanel_extensionRows.TabIndex = 0;
+            //
+            // materialCheckbox_extension_mouseConfinement
+            //
+            materialCheckbox_extension_mouseConfinement.AccessibleName = "마우스 가두기 사용";
+            materialCheckbox_extension_mouseConfinement.Anchor = AnchorStyles.None;
+            materialCheckbox_extension_mouseConfinement.AutoSize = false;
+            materialCheckbox_extension_mouseConfinement.Enabled = false;
+            materialCheckbox_extension_mouseConfinement.Margin = new Padding(4, 0, 0, 0);
+            materialCheckbox_extension_mouseConfinement.Name = "materialCheckbox_extension_mouseConfinement";
+            materialCheckbox_extension_mouseConfinement.Size = new Size(36, 36);
+            materialCheckbox_extension_mouseConfinement.TabIndex = 0;
+            materialCheckbox_extension_mouseConfinement.UseVisualStyleBackColor = true;
+            //
+            // materialButton_extension_mouseConfinement
+            //
+            materialButton_extension_mouseConfinement.AutoSize = false;
+            materialButton_extension_mouseConfinement.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            materialButton_extension_mouseConfinement.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            materialButton_extension_mouseConfinement.Depth = 0;
+            materialButton_extension_mouseConfinement.Enabled = false;
+            materialButton_extension_mouseConfinement.HighEmphasis = true;
+            materialButton_extension_mouseConfinement.Margin = new Padding(4, 6, 4, 6);
+            materialButton_extension_mouseConfinement.MouseState = MaterialSkin.MouseState.HOVER;
+            materialButton_extension_mouseConfinement.Name = "materialButton_extension_mouseConfinement";
+            materialButton_extension_mouseConfinement.NoAccentTextColor = Color.Empty;
+            materialButton_extension_mouseConfinement.Size = new Size(155, 36);
+            materialButton_extension_mouseConfinement.TabIndex = 1;
+            materialButton_extension_mouseConfinement.Text = "마우스 가두기";
+            materialButton_extension_mouseConfinement.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            materialButton_extension_mouseConfinement.UseAccentColor = false;
+            materialButton_extension_mouseConfinement.UseVisualStyleBackColor = true;
+            //
+            // materialCheckbox_extension_windowSwitch
+            //
+            materialCheckbox_extension_windowSwitch.AccessibleName = "창 전환 사용";
+            materialCheckbox_extension_windowSwitch.Anchor = AnchorStyles.None;
+            materialCheckbox_extension_windowSwitch.AutoSize = false;
+            materialCheckbox_extension_windowSwitch.Enabled = false;
+            materialCheckbox_extension_windowSwitch.Margin = new Padding(4, 0, 0, 0);
+            materialCheckbox_extension_windowSwitch.Name = "materialCheckbox_extension_windowSwitch";
+            materialCheckbox_extension_windowSwitch.Size = new Size(36, 36);
+            materialCheckbox_extension_windowSwitch.TabIndex = 2;
+            materialCheckbox_extension_windowSwitch.UseVisualStyleBackColor = true;
+            //
+            // materialButton_extension_windowSwitch
+            //
+            materialButton_extension_windowSwitch.AutoSize = false;
+            materialButton_extension_windowSwitch.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            materialButton_extension_windowSwitch.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            materialButton_extension_windowSwitch.Depth = 0;
+            materialButton_extension_windowSwitch.Enabled = false;
+            materialButton_extension_windowSwitch.HighEmphasis = true;
+            materialButton_extension_windowSwitch.Margin = new Padding(4, 6, 4, 6);
+            materialButton_extension_windowSwitch.MouseState = MaterialSkin.MouseState.HOVER;
+            materialButton_extension_windowSwitch.Name = "materialButton_extension_windowSwitch";
+            materialButton_extension_windowSwitch.NoAccentTextColor = Color.Empty;
+            materialButton_extension_windowSwitch.Size = new Size(155, 36);
+            materialButton_extension_windowSwitch.TabIndex = 3;
+            materialButton_extension_windowSwitch.Text = "창 전환";
+            materialButton_extension_windowSwitch.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            materialButton_extension_windowSwitch.UseAccentColor = false;
+            materialButton_extension_windowSwitch.UseVisualStyleBackColor = true;
+            //
+            // materialCheckbox_extension_windowPlacement
+            //
+            materialCheckbox_extension_windowPlacement.AccessibleName = "창 위치 저장 사용";
+            materialCheckbox_extension_windowPlacement.Anchor = AnchorStyles.None;
+            materialCheckbox_extension_windowPlacement.AutoSize = false;
+            materialCheckbox_extension_windowPlacement.Enabled = false;
+            materialCheckbox_extension_windowPlacement.Margin = new Padding(4, 0, 0, 0);
+            materialCheckbox_extension_windowPlacement.Name = "materialCheckbox_extension_windowPlacement";
+            materialCheckbox_extension_windowPlacement.Size = new Size(36, 36);
+            materialCheckbox_extension_windowPlacement.TabIndex = 4;
+            materialCheckbox_extension_windowPlacement.UseVisualStyleBackColor = true;
+            //
+            // materialButton_extension_windowPlacement
+            //
+            materialButton_extension_windowPlacement.AutoSize = false;
+            materialButton_extension_windowPlacement.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            materialButton_extension_windowPlacement.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            materialButton_extension_windowPlacement.Depth = 0;
+            materialButton_extension_windowPlacement.Enabled = false;
+            materialButton_extension_windowPlacement.HighEmphasis = true;
+            materialButton_extension_windowPlacement.Margin = new Padding(4, 6, 4, 6);
+            materialButton_extension_windowPlacement.MouseState = MaterialSkin.MouseState.HOVER;
+            materialButton_extension_windowPlacement.Name = "materialButton_extension_windowPlacement";
+            materialButton_extension_windowPlacement.NoAccentTextColor = Color.Empty;
+            materialButton_extension_windowPlacement.Size = new Size(155, 36);
+            materialButton_extension_windowPlacement.TabIndex = 5;
+            materialButton_extension_windowPlacement.Text = "창 위치 저장";
+            materialButton_extension_windowPlacement.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            materialButton_extension_windowPlacement.UseAccentColor = false;
+            materialButton_extension_windowPlacement.UseVisualStyleBackColor = true;
             // 
             // tabPage_settings
             // 
@@ -1199,13 +1225,6 @@
             toolStripMenuItem_exit.Size = new Size(105, 22);
             toolStripMenuItem_exit.Text = "종료";
             // 
-            // notifyIcon2
-            // 
-            notifyIcon2.BalloonTipIcon = ToolTipIcon.Info;
-            notifyIcon2.ContextMenuStrip = contextMenuStrip_tray;
-            notifyIcon2.Icon = (Icon)resources.GetObject("notifyIcon2.Icon");
-            notifyIcon2.Text = "거상 스테이션";
-            // 
             // Form1
             // 
             AutoScaleDimensions = new SizeF(96F, 96F);
@@ -1230,9 +1249,12 @@
             tabPage_home.ResumeLayout(false);
             tabPage_home.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBox2).EndInit();
+            tableLayoutPanel_extensionRows.ResumeLayout(false);
+            tableLayoutPanel_extensionRows.PerformLayout();
+            tableLayoutPanel_extension.ResumeLayout(false);
+            tableLayoutPanel_extension.PerformLayout();
             tabPage_extension.ResumeLayout(false);
             tabPage_extension.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)img_help_clip).EndInit();
             flowLayoutPanel_settings.ResumeLayout(false);
             flowLayoutPanel_settings.PerformLayout();
             tableLayoutPanel_settings.ResumeLayout(false);
@@ -1290,7 +1312,6 @@
         private ToolStripMenuItem toolStripMenuItem_start_3;
         private TabPage tabPage_sponsor;
         private MaterialSkin.Controls.MaterialListBox materialListBox_sponsor;
-        private NotifyIcon notifyIcon2;
         private MaterialSkin.Controls.MaterialButton materialButton_question_kakao;
         private MaterialSkin.Controls.MaterialLabel materialLabel1;
         private PictureBox pictureBox3;
@@ -1311,14 +1332,14 @@
         private MaterialSkin.Controls.MaterialLabel materialLabel3;
         private MaterialSkin.Controls.MaterialLabel materialLabel2;
         private TabPage tabPage_extension;
-        private PictureBox img_help_clip;
-        private MaterialSkin.Controls.MaterialCheckbox materialCheckbox_mouseClip;
-        private TextBox textBox_clipToggleHotKey;
-        private CheckBox checkBox_clipDisableHotKey;
-        private CheckBox checkBox_clipToggleHotKey;
-        private Label label1;
-        private CheckBox checkBox_onlyFirstClip;
-        private LinkLabel linkLabel_clipInformation;
+        private TableLayoutPanel tableLayoutPanel_extension;
+        private TableLayoutPanel tableLayoutPanel_extensionRows;
+        private MaterialSkin.Controls.MaterialCheckbox materialCheckbox_extension_mouseConfinement;
+        private MaterialSkin.Controls.MaterialCheckbox materialCheckbox_extension_windowSwitch;
+        private MaterialSkin.Controls.MaterialCheckbox materialCheckbox_extension_windowPlacement;
+        private MaterialSkin.Controls.MaterialButton materialButton_extension_mouseConfinement;
+        private MaterialSkin.Controls.MaterialButton materialButton_extension_windowSwitch;
+        private MaterialSkin.Controls.MaterialButton materialButton_extension_windowPlacement;
         private ComboBox comboBox_selectServer;
     }
 }

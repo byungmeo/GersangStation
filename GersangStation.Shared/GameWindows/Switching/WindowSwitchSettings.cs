@@ -1,6 +1,4 @@
-using GersangStation.Shared.GameWindows.Switching;
-
-namespace Core.Models;
+namespace GersangStation.Shared.GameWindows.Switching;
 
 public enum WindowSwitchMode
 {
@@ -25,6 +23,9 @@ public sealed record WindowSwitchSettings(
         new(WindowSwitchModifiers.Alt, '3'),
         new(WindowSwitchModifiers.Alt, '4'),
         new(WindowSwitchModifiers.Alt, '5'));
+
+    public static GameWindowSwitchMethod GetDefaultMethod(WindowSwitchMode mode) =>
+        mode == WindowSwitchMode.Cycle ? GameWindowSwitchMethod.AttachedInput : GameWindowSwitchMethod.WindowHotkey;
 
     public static bool IsValidExcludedClientsMask(int mask) => mask is >= 0 and < 0b111;
 

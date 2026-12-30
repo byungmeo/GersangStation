@@ -12,7 +12,7 @@ Read only the section relevant to the change. Paths below are relative to `Gersa
 
 ## Mouse adapter
 
-`GersangStation/Modules/ClipMouse.cs` owns persisted hotkeys and tray notifications. Preserve F11/custom toggle and optional Alt release/first-window confinement. Engine behavior and runtime validation are defined in the [shared contract](../../GersangStation.Shared/README.md).
+`GersangStation/Modules/MouseConfinementController.cs` applies the shared slot selection and edge offsets on the form thread. `ConfigManager` stores `Mouse Confinement` as `enabled;clients;left;top;right;bottom`. Confinement defaults to off. Engine behavior and runtime validation are defined in the [shared contract](../../GersangStation.Shared/README.md).
 
 ## Updater
 

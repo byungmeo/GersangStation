@@ -17,7 +17,7 @@ public sealed partial class GameExtensionSettingPage
 
     private void RestoreConfinementOffsets(MouseConfinementOffsets offsets)
     {
-        MouseConfinementOffsets expansion = ReverseOffsetSigns(offsets);
+        MouseConfinementOffsets expansion = offsets.ReverseSigns();
         _confinementOffsetsReady = false;
         LeftConfinementOffsetSlider.Value = expansion.Left;
         TopConfinementOffsetSlider.Value = expansion.Top;
@@ -37,7 +37,7 @@ public sealed partial class GameExtensionSettingPage
             (int)TopConfinementOffsetSlider.Value,
             (int)RightConfinementOffsetSlider.Value,
             (int)BottomConfinementOffsetSlider.Value);
-        MouseConfinementOffsets offsets = ReverseOffsetSigns(expansion);
+        MouseConfinementOffsets offsets = expansion.ReverseSigns();
 
         try
         {
@@ -60,17 +60,13 @@ public sealed partial class GameExtensionSettingPage
     private void UpdateConfinementOffsetPreview(MouseConfinementOffsets offsets)
     {
         _confinementOffsets = offsets;
-        MouseConfinementOffsets expansion = ReverseOffsetSigns(offsets);
+        MouseConfinementOffsets expansion = offsets.ReverseSigns();
         LeftConfinementOffsetLabel.Text = FormatOffset(expansion.Left);
         TopConfinementOffsetLabel.Text = FormatOffset(expansion.Top);
         RightConfinementOffsetLabel.Text = FormatOffset(expansion.Right);
         BottomConfinementOffsetLabel.Text = FormatOffset(expansion.Bottom);
         DrawConfinementOffsetPreview(offsets);
     }
-
-    // The UI represents positive expansion, while the saved settings represent positive inset.
-    private static MouseConfinementOffsets ReverseOffsetSigns(MouseConfinementOffsets offsets)
-        => new(-offsets.Left, -offsets.Top, -offsets.Right, -offsets.Bottom);
 
     private static string FormatOffset(int offset) => $"{offset:+0;−0;0}px";
 

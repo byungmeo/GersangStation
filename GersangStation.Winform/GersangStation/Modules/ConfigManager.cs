@@ -1,4 +1,5 @@
-﻿using IWshRuntimeLibrary;
+﻿using GersangStation.Shared.MouseConfinement;
+using IWshRuntimeLibrary;
 using System.Configuration;
 using System.Text;
 
@@ -41,11 +42,7 @@ internal static partial class ConfigManager {
             { "winforms_sponsors_manifest_url", "https://raw.githubusercontent.com/byungmeo/GersangStation/master/metadata/winforms-sponsors-manifest.json" },
             { "prev_announcement", "" },
             { "last_seen_announcement_id", "" },
-            { "use_clip_mouse", "False" },
-            { "use_clip_disable_hotkey", "True" }, // Alt 키 고정
-            { "use_clip_toggle_hotkey", "False" },
-            { "clip_toggle_hotkey", "122" }, // Keys::F11
-            { "use_clip_only_first", "False" },
+            { MouseConfinementKey, FormatMouseConfinement(MouseConfinementSettings.Default) },
             { "use_symbolic", "True" }
         };
 

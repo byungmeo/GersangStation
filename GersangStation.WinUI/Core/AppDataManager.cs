@@ -176,7 +176,7 @@ public static partial class AppDataManager
     }
     public static bool IsMouseConfinementEnabled
     {
-        get => LoadLocalSetting(MouseConfinementEnabled_SettingKey, defaultValue: false);
+        get => LoadLocalSetting(MouseConfinementEnabled_SettingKey, defaultValue: MouseConfinementSettings.Default.IsEnabled);
         set
         {
             bool previous = IsMouseConfinementEnabled;
@@ -188,10 +188,11 @@ public static partial class AppDataManager
     }
     public static int MouseConfinementClients
     {
-        get => LoadLocalSetting(MouseConfinementClients_SettingKey, defaultValue: 0b111) & 0b111;
+        get => LoadLocalSetting(MouseConfinementClients_SettingKey, defaultValue: MouseConfinementSettings.AllClients)
+            & MouseConfinementSettings.AllClients;
         set
         {
-            int clients = value & 0b111;
+            int clients = value & MouseConfinementSettings.AllClients;
             if (clients == MouseConfinementClients)
                 return;
 

@@ -38,11 +38,11 @@ Run `dotnet run --file tools/GameLaunchChecks.cs` to check pre-login validation,
 
 [MouseConfinementService](MouseConfinement/MouseConfinementService.cs) uses the existing WinUI engine: a low-level mouse hook and a 5ms polling fallback, client-area edge correction, immediate Alt release, re-entry activation, and outside-drag bypass. It never calls `ClipCursor` or changes the game's OS clip ownership.
 
-Create it on a thread with a Windows message loop, pass an asynchronous `IProgress<MouseConfinementDiagnostic>` (for example `Progress<T>`), then call `SetEnabled`. Start/stop, compatibility configuration, and disposal belong to that thread. `SetExternalSuspended` is thread-safe so a background game-window switcher can pause correction immediately.
+Create it on a thread with a Windows message loop, pass an asynchronous `IProgress<MouseConfinementDiagnostic>` (for example `Progress<T>`), then call `SetEnabled`. Start/stop, target updates, and disposal belong to that thread. `SetExternalSuspended` is thread-safe so a background game-window switcher can pause correction immediately.
 
-WinUI applies the selected launch slots through `SetAllowedProcesses` on the owner thread. A null collection allows any game process, and an empty collection allows none. Changing the allowed processes invalidates the cached target. WinForms calls `ConfigureCompatibility` for its optional Alt release and first-window restriction; `ResetFirstWindow` clears that selection. The first-window identity includes HWND and PID. Global toggle hotkey registration and persisted key syntax belong to the WinForms adapter; toggling uses the same shared `SetEnabled` API.
+Both hosts pass [MouseConfinementSettings](MouseConfinement/MouseConfinementSettings.cs) and the session manager's `WindowClients` to `UpdateTargets` on the owner thread. Only selected running slots with assigned PIDs are eligible. An empty selection allows none. Changes to eligibility or offsets invalidate cached observations without enabling a stopped monitor. Alt always releases confinement temporarily.
 
-`SetOffsets` applies signed offsets to the four client edges in screen pixels and invalidates the cached target on the owner thread. Positive offsets move edges inward. Negative offsets move edges outward. The engine defaults to 2px per side and limits each setting to −10 through 10px. It limits insets on an axis if they would leave no valid cursor position. WinUI supplies saved offsets.
+`UpdateTargets` applies signed offsets to the four client edges in screen pixels and invalidates the cached target on the owner thread. Positive offsets move edges inward. Negative offsets move edges outward. The engine defaults to 2px per side and limits each setting to −10 through 10px. It limits insets on an axis if they would leave no valid cursor position. Both hosts default to all three slots selected and confinement disabled.
 
 ## Failure contract
 
@@ -60,7 +60,7 @@ Both hosts ignore delayed stop diagnostics after monitoring has already restarte
 
 Keep hook callbacks nonblocking and pass input through while state is busy. Do not hold the service lock while invoking the next hook or writing cursor position. Revalidate HWND, PID, and service state before correction; release/stop invalidates pending observations. Rearm after outside drags only when dragging ends and the cursor re-enters.
 
-Geometry and cursor reads/writes use a consistent per-monitor-aware DPI context. For engine changes, verify both hosts; for adapter-only changes, verify the affected host. Check the actual loaded binary and client edges at the affected DPI, Alt escape, outside/title-bar dragging, foreground changes, and WinForms hotkeys/first-window mode as applicable. Build success alone does not verify cursor behavior.
+Geometry and cursor reads/writes use a consistent per-monitor-aware DPI context. For engine changes, verify both hosts; for adapter-only changes, verify the affected host. Check the actual loaded binary and client edges at the affected DPI, Alt escape, outside/title-bar dragging, foreground changes, and slot selection changes. Build success alone does not verify cursor behavior.
 
 ## Game windows and placement
 

@@ -1,4 +1,3 @@
-using Core.Models;
 using GersangStation.Shared.GameWindows.Switching;
 using Windows.Storage;
 
@@ -17,7 +16,7 @@ public static partial class AppDataManager
             stored is int method && Enum.IsDefined((GameWindowSwitchMethod)method))
             return (GameWindowSwitchMethod)method;
 
-        return mode == WindowSwitchMode.Cycle ? GameWindowSwitchMethod.AttachedInput : GameWindowSwitchMethod.WindowHotkey;
+        return WindowSwitchSettings.GetDefaultMethod(mode);
     }
 
     public static void SetWindowSwitchMethod(WindowSwitchMode mode, GameWindowSwitchMethod method)

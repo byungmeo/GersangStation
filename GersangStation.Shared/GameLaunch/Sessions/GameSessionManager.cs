@@ -48,6 +48,24 @@ public sealed partial class GameSessionManager<TServer> : IDisposable
                 ? ToSnapshot(session) : null;
     }
 
+    /// <summary>
+    /// 실제 슬롯을 점유한 게임만 창 제어 대상으로 제공합니다. 취소 후 분리된 세션은 집계에만 포함합니다.
+    /// </summary>
+    public IReadOnlyList<GameClientActivitySnapshot<TServer>> WindowClients
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return _sessionsBySlot.Values
+                    .Where(session => session.State == GameClientState.Running && session.GameProcessId.HasValue)
+                    .OrderBy(session => session.Slot.ClientIndex)
+                    .Select(ToSnapshot)
+                    .ToArray();
+            }
+        }
+    }
+
     public IReadOnlyList<GameClientActivitySnapshot<TServer>> ActiveClients
     {
         get

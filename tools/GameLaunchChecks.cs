@@ -3,6 +3,8 @@
 #:property Platform=x64
 #:property PublishAot=false
 using GersangStation.Shared.GameLaunch;
+using GersangStation.Shared.GameWindows.Switching;
+using GersangStation.Shared.MouseConfinement;
 using static GersangStation.Shared.GameLaunch.GameProcesses;
 
 static void Check(bool ok, string scenario)
@@ -45,6 +47,17 @@ Check(MatchesGameFallback("Gersang", null, installed) && MatchesGameFallback(nul
     MatchesGameFallback(null, null, installed), "unreadable game details alone do not release slot");
 Check(CheckLaunchPath(installed, [-1, -2, -3]) == GameLaunchBlock.ProcessLimit, "unmapped processes count toward limit");
 
+var cycle = WindowSwitchSettings.Default;
+Check(cycle.IsValid() && cycle.Mode == WindowSwitchMode.Cycle &&
+    cycle.GetBindings() is [{ ClientIndex: null, Hotkey: { Modifiers: WindowSwitchModifiers.Alt, Key: 0xC0 } }] &&
+    WindowSwitchSettings.GetDefaultMethod(cycle.Mode) == GameWindowSwitchMethod.AttachedInput, "cycle shortcut and method");
+var direct = cycle with { Mode = WindowSwitchMode.Direct };
+Check(direct.IsValid() && direct.GetBindings().SequenceEqual(Enumerable.Range(0, 3)
+    .Select(i => new WindowSwitchBinding(new(WindowSwitchModifiers.Alt, '3' + i), i))) &&
+    WindowSwitchSettings.GetDefaultMethod(direct.Mode) == GameWindowSwitchMethod.WindowHotkey, "direct slot shortcuts and method");
+Check(!direct.WithHotkey(1, direct.Client1Hotkey).IsValid() && (cycle with { ExcludedClientsMask = 6 }).IsValid() &&
+    !(cycle with { ExcludedClientsMask = 7 }).IsValid(), "duplicate direct shortcuts and full cycle exclusion rejected");
+
 var idle = LaunchButtonState.Resolve(false, false, true);
 Check(idle.Enabled && !idle.Busy && !idle.Running, "idle button");
 var pending = LaunchButtonState.Resolve(true, false, false);
@@ -79,6 +92,8 @@ manager.StationClientStarted += _ => notifications++;
 Check(manager.PromoteSessionToRunning(owner, 101, now) && notifications == 0 &&
     manager.IsAccountActive("bob") && manager.GetRunningClient(0) == null &&
     next.Phase == GameLaunchPhase.Canceled, "late match counts without restoring canceled slot");
+Check(manager.ActiveClients is [{ GameProcessId: 101 }] && manager.WindowClients.Count == 0,
+    "detached game counts without controlling a window");
 var social = new GameLaunchAttempt<int>(2, 0, "", installed);
 Check(manager.TryBeginStart(2, 0, installed, null, social, awaitingAccount: true), "reserve before social identity");
 var pendingSocial = manager.GetSession(new(2, 0), "")!;
@@ -88,8 +103,35 @@ Check(manager.BeginHandoff(pendingSocial, now) && !manager.PromoteSessionToRunni
 Check(manager.PromoteSessionToRunning(pendingSocial, 102, now) && notifications == 1 &&
     manager.GetRunningClient(0)?.AccountId == "carol" && manager.RunningClientCount == 2, "running attached session");
 Check(Reserve(new(1, 1, "dave", installed)) && !Reserve(new(1, 2, "eve", installed)), "three including detached");
+Check(manager.ActiveClients.Count == 3 && manager.WindowClients is [{ ClientIndex: 0, GameProcessId: 102 }],
+    "reused slot controls only its current game, excluding detached and starting sessions");
+var dave = manager.GetSession(new(1, 1), "dave")!;
+Check(manager.PromoteSessionToRunning(dave, 103, now) &&
+    manager.WindowClients is [{ ClientIndex: 0, GameProcessId: 102 }, { ClientIndex: 1, GameProcessId: 103 }],
+    "window clients ordered by global slot across servers");
+var mouse = MouseConfinementSettings.Default;
+Check(!mouse.IsEnabled && mouse.Clients == 7 && mouse.Offsets == new MouseConfinementOffsets(2, 2, 2, 2),
+    "mouse defaults disabled for all three slots with two-pixel insets");
+var expansion = new MouseConfinementOffsets(-10, 0, 4, 9);
+Check(mouse.Offsets.ReverseSigns() == new MouseConfinementOffsets(-2, -2, -2, -2) &&
+    expansion.ReverseSigns() == new MouseConfinementOffsets(10, 0, -4, -9) &&
+    expansion.ReverseSigns().ReverseSigns() == expansion, "mouse display expansion and saved insets round-trip");
+Check(mouse.GetAllowedProcessIds(manager.WindowClients).SetEquals([102, 103]),
+    "mouse excludes detached game sharing a slot");
+Check((mouse with { Clients = 2 }).GetAllowedProcessIds(manager.WindowClients).SetEquals([103]) &&
+    (mouse with { Clients = 0 }).GetAllowedProcessIds(manager.WindowClients).Count == 0,
+    "mouse slot selection and empty selection");
+var bounded = new MouseConfinementSettings(true, 10, new(-11, -4, 6, 20)).Normalize();
+Check(bounded.Clients == 2 && bounded.Offsets == new MouseConfinementOffsets(-10, -4, 6, 10),
+    "mouse mask and signed edge limits");
+using var confinement = new MouseConfinementService(new Progress<MouseConfinementDiagnostic>());
+confinement.UpdateTargets(bounded, manager.WindowClients);
+Check(!confinement.IsEnabled, "target refresh never enables a stopped monitor");
+manager.RemoveSession(dave, "exit second slot");
+Check(bounded.GetAllowedProcessIds(manager.WindowClients).Count == 0, "mouse releases selected slot on exit");
+Check(manager.WindowClients is [{ GameProcessId: 102 }], "other window remains after one slot exits");
 manager.RefreshSessions();
-Check(social.Phase == GameLaunchPhase.Exited && manager.RunningClientCount == 0 &&
+Check(manager.WindowClients.Count == 0 && social.Phase == GameLaunchPhase.Exited && manager.RunningClientCount == 0 &&
     !manager.IsAccountActive("bob") && manager.GetRunningClient(0) == null, "exit releases regular and detached sessions");
 
 Check(GameLaunchValidator.FindDuplicateInstallSlot([installed, Path.Combine(installed, "."), ""], 1) == 0,

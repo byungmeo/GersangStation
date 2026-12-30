@@ -5,7 +5,6 @@ using Microsoft.UI.Dispatching;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Linq;
 
 namespace GersangStation.Services;
 
@@ -15,25 +14,27 @@ public sealed class ClipMouseService : IDisposable
     private readonly MouseConfinementService _engine;
     private readonly GameStarter _gameStarter;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
-    private int _selectedClients;
+    private MouseConfinementSettings _settings;
     private bool _isDisposed;
 
     public ClipMouseService(GameStarter gameStarter, bool isEnabled)
     {
         _gameStarter = gameStarter;
-        _selectedClients = AppDataManager.MouseConfinementClients;
+        _settings = new(isEnabled, AppDataManager.MouseConfinementClients, AppDataManager.MouseConfinementOffsetPreferences);
         _engine = new MouseConfinementService(new Progress<MouseConfinementDiagnostic>(OnDiagnostic));
-        _engine.SetOffsets(AppDataManager.MouseConfinementOffsetPreferences);
         _gameStarter.PropertyChanged += OnGameStarterPropertyChanged;
         AppDataManager.MouseConfinementClientsChanged += OnSelectedClientsChanged;
         AppDataManager.MouseConfinementOffsetsChanged += OnOffsetsChanged;
-        RefreshAllowedProcesses();
+        RefreshTargets();
         SetEnabled(isEnabled);
     }
 
     /// <summary>Preserves the WinUI administrator-only activation policy.</summary>
     public void SetEnabled(bool isEnabled)
-        => _engine.SetEnabled(isEnabled && App.IsRunningAsAdministrator);
+    {
+        _settings = _settings with { IsEnabled = isEnabled };
+        _engine.SetEnabled(_settings.IsEnabled && App.IsRunningAsAdministrator);
+    }
 
     /// <summary>Suspends correction while the user browses game windows.</summary>
     public void SetExternalSuspended(bool isSuspended) => _engine.SetExternalSuspended(isSuspended);
@@ -49,33 +50,33 @@ public sealed class ClipMouseService : IDisposable
 
     private void OnSelectedClientsChanged(object? sender, int clients)
     {
-        _selectedClients = clients;
-        RefreshAllowedProcesses();
+        _settings = _settings with { Clients = clients };
+        RefreshTargets();
     }
 
     private void OnOffsetsChanged(object? sender, MouseConfinementOffsets offsets)
-        => _engine.SetOffsets(offsets);
+    {
+        _settings = _settings with { Offsets = offsets };
+        RefreshTargets();
+    }
 
     private void OnGameStarterPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(GameStarter.ActiveClients))
+        if (e.PropertyName != nameof(GameStarter.WindowClients))
             return;
 
         if (_dispatcher.HasThreadAccess)
-            RefreshAllowedProcesses();
+            RefreshTargets();
         else
-            _dispatcher.TryEnqueue(RefreshAllowedProcesses);
+            _dispatcher.TryEnqueue(RefreshTargets);
     }
 
-    private void RefreshAllowedProcesses()
+    private void RefreshTargets()
     {
         if (_isDisposed)
             return;
 
-        _engine.SetAllowedProcesses(_gameStarter.ActiveClients
-            .Where(client => client.State == GameClientState.Running && client.GameProcessId.HasValue &&
-                (_selectedClients & (1 << client.ClientIndex)) != 0)
-            .Select(client => client.GameProcessId!.Value));
+        _engine.UpdateTargets(_settings, _gameStarter.WindowClients);
     }
 
     private void OnDiagnostic(MouseConfinementDiagnostic diagnostic)

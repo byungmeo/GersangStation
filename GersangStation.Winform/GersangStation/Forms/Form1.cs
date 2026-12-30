@@ -24,28 +24,12 @@ public partial class Form1 : MaterialForm {
     }
 
     private const int WM_ACTIVATEAPP = 0x001C;
-    private const int WM_HOTKEY = 0x0312;
     private const string github_owner = "byungmeo";
     private const string github_repo = "GersangStation";
     protected override void WndProc(ref Message m) {
         if(m.Msg == Program.WM_SHOW_GERSANGSTATION) {
             RestoreFromExternalLaunch();
             return;
-        }
-
-        if(m.Msg == WM_HOTKEY && bool.Parse(ConfigManager.GetConfig("use_clip_toggle_hotkey"))) {
-            if(m.WParam == (IntPtr)ClipMouse.GetHotKeyId()) {
-                if(ClipMouse.isRunning()) {
-                    ClipMouse.Stop(false);
-                    ConfigManager.SetConfig("use_clip_mouse", false.ToString());
-                } else {
-                    ClipMouse.Run();
-                    ConfigManager.SetConfig("use_clip_mouse", true.ToString());
-                }
-
-                if(materialCheckbox_mouseClip != null)
-                    materialCheckbox_mouseClip.Checked = bool.Parse(ConfigManager.GetConfig("use_clip_mouse"));
-            }
         }
 
         base.WndProc(ref m);
@@ -209,14 +193,13 @@ public partial class Form1 : MaterialForm {
 
     private async void LoadComponent() {
         ConfigManager.Validation();
-        LoadCheckBox();
+        comboBox_selectServer.SelectedIndex = int.Parse(ConfigManager.GetConfig("current_server"));
         LoadRadioButton();
         LoadAccountComboBox();
         LoadShortcut();
         SetToolTip();
         InitializeGameMonitor();
         CheckAccount();
-        LoadClipMouse();
 
 #if DEBUG
         linkLabel_announcement.Text = "디버그 모드";
@@ -233,17 +216,6 @@ public partial class Form1 : MaterialForm {
             }
         }
 #endif
-    }
-
-    private void LoadCheckBox() {
-        // 메인 탭
-        comboBox_selectServer.SelectedIndex = int.Parse(ConfigManager.GetConfig("current_server"));
-
-        // 추가 기능 탭
-        materialCheckbox_mouseClip.Checked = bool.Parse(ConfigManager.GetConfig("use_clip_mouse"));
-        checkBox_clipDisableHotKey.Checked = bool.Parse(ConfigManager.GetConfig("use_clip_disable_hotkey"));
-        checkBox_clipToggleHotKey.Checked = bool.Parse(ConfigManager.GetConfig("use_clip_toggle_hotkey"));
-        checkBox_onlyFirstClip.Checked = bool.Parse(ConfigManager.GetConfig("use_clip_only_first"));
     }
 
     private void LoadRadioButton() {
@@ -355,11 +327,6 @@ public partial class Form1 : MaterialForm {
         toolTip1.SetToolTip(materialButton_shortcut_2, shortcut_2);
         toolTip1.SetToolTip(materialButton_shortcut_3, shortcut_3);
         toolTip1.SetToolTip(materialButton_shortcut_4, shortcut_4);
-
-        toolTip1.SetToolTip(img_help_clip,
-            "창모드 환경에서 마우스 가두기를 하였음에도 마우스 커서가 밖으로 삐져나오는 현상을 개선합니다." +
-            "\n\n※ 게임 내 마우스 가두기 기능을 OFF 하시고 사용하셔야 합니다." +
-            "\n\n(기본값)F11: 마우스 가두기 ON, OFF\nAlt: 일시적으로 OFF");
     }
 
     private void CheckAccount() {
@@ -369,26 +336,6 @@ public partial class Form1 : MaterialForm {
                 OpenAccountSettingDialog();
             }
         }
-    }
-
-    private void LoadClipMouse() {
-        // 단축키 TextBox도 함께 초기화 
-        string hotKey = ConfigManager.GetConfig("clip_toggle_hotkey");
-        if(hotKey.Contains(',')) {
-            string[] comb = hotKey.Split(',');
-            string mod = comb[0];
-            string key = ((Keys)int.Parse(comb[1])).ToString();
-            textBox_clipToggleHotKey.Text = mod + " + " + key;
-        } else
-            textBox_clipToggleHotKey.Text = ((Keys)int.Parse(hotKey)).ToString();
-
-        ClipMouse.icon = notifyIcon2;
-        ClipMouse.MonitoringStopped += () => materialCheckbox_mouseClip.Checked = false;
-        FormClosed += (_, _) => {
-            ClipMouse.UnregisterHotKey(Handle);
-            ClipMouse.Stop(true);
-        };
-        ClipMouse.RegisterHotKey(this.Handle, hotKey);
     }
 
     private async Task<ManifestLoadState> TryLoadManifestAsync() {
@@ -943,76 +890,6 @@ public partial class Form1 : MaterialForm {
         Process.Start(new ProcessStartInfo("https://byungmeo.github.io/GersangStation/") { UseShellExecute = true });
     }
 
-    private void materialCheckbox_mouseClip_CheckedChanged(object sender, EventArgs e) {
-        ConfigManager.SetConfig("use_clip_mouse", materialCheckbox_mouseClip.Checked.ToString());
-
-        if(materialCheckbox_mouseClip.Checked == true) {
-            ClipMouse.Run();
-            checkBox_clipToggleHotKey.Enabled = true;
-            checkBox_clipDisableHotKey.Enabled = true;
-            textBox_clipToggleHotKey.Enabled = true;
-            checkBox_onlyFirstClip.Enabled = true;
-        } else {
-            ClipMouse.Stop(false);
-            checkBox_clipToggleHotKey.Enabled = false;
-            checkBox_clipDisableHotKey.Enabled = false;
-            textBox_clipToggleHotKey.Enabled = false;
-            checkBox_onlyFirstClip.Enabled = false;
-        }
-    }
-
-    private void textBox_hotKey_KeyDown(object sender, KeyEventArgs e) {
-        TextBox textBox = (TextBox)sender;
-        string org = textBox.Text;
-
-        // 조합 단축키 지원
-        string comb = string.Empty;
-        if(e.Control)
-            comb = "Ctrl";
-        else if(e.Alt)
-            comb = "Alt";
-        else if(e.Shift)
-            comb = "Shift";
-
-        if(e.KeyCode == Keys.ControlKey || e.KeyCode == Keys.Menu || e.KeyCode == Keys.ShiftKey) {
-            textBox.Text = comb;
-            ConfigManager.SetConfig("clip_toggle_hotkey", ((int)e.KeyCode).ToString());
-        } else if(comb != string.Empty && e.KeyCode != Keys.ControlKey && e.KeyCode != Keys.Menu && e.KeyCode != Keys.ShiftKey) {
-            textBox.Text = comb + " + " + e.KeyCode.ToString();
-            ConfigManager.SetConfig("clip_toggle_hotkey", comb + "," + ((int)e.KeyCode).ToString());
-        } else {
-            textBox.Text = e.KeyCode.ToString();
-            ConfigManager.SetConfig("clip_toggle_hotkey", ((int)e.KeyCode).ToString());
-        }
-
-        if(org != textBox.Text) {
-            ClipMouse.UnregisterHotKey(this.Handle);
-            ClipMouse.RegisterHotKey(this.Handle, ConfigManager.GetConfig("clip_toggle_hotkey"));
-        }
-
-        // Alt 키를 누르면 포커스 풀리는 현상 방지
-        if(e.KeyCode == Keys.Menu)
-            e.SuppressKeyPress = true;
-    }
-
-    private void checkBox_clipDisableHotKey_CheckedChanged(object sender, EventArgs e) {
-        ConfigManager.SetConfig("use_clip_disable_hotkey", ((CheckBox)sender).Checked.ToString());
-        ClipMouse.UpdateOptions();
-    }
-
-    private void checkBox_clipToggleHotKey_CheckedChanged(object sender, EventArgs e) {
-        ConfigManager.SetConfig("use_clip_toggle_hotkey", ((CheckBox)sender).Checked.ToString());
-    }
-
-    private void checkBox_onlyFirstClip_CheckedChanged(object sender, EventArgs e) {
-        ConfigManager.SetConfig("use_clip_only_first", ((CheckBox)sender).Checked.ToString());
-        ClipMouse.ResetFirstWindow();
-        ClipMouse.UpdateOptions();
-    }
-
-    private void linkLabel_clipInformation_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e) {
-        Process.Start(new ProcessStartInfo("https://github.com/byungmeo/GersangStation/discussions/37") { UseShellExecute = true });
-    }
     #endregion WinForm Component Event
 
     private string? ShowOtpDialog(bool retry, CancellationToken token) {

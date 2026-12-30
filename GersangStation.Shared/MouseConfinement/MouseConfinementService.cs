@@ -1,3 +1,4 @@
+using GersangStation.Shared.GameLaunch;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -29,12 +30,8 @@ public sealed class MouseConfinementService : IDisposable
     private static readonly ConcurrentDictionary<nint, LowLevelMouseProc> ActiveHooks = new();
     private readonly IProgress<MouseConfinementDiagnostic> _diagnostics;
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
-    private bool _allowAltEscape = true;
-    private bool _onlyFirstWindow;
-    private HashSet<int>? _allowedProcessIds;
+    private HashSet<int> _allowedProcessIds = [];
     private MouseConfinementOffsets _offsets = MouseConfinementOffsets.Default;
-    private nint _firstWindow;
-    private int _firstProcessId;
     private readonly object _syncRoot = new();
     private readonly LowLevelMouseProc _mouseHookProcedure;
     private Timer? _monitorTimer;
@@ -187,64 +184,20 @@ public sealed class MouseConfinementService : IDisposable
     /// <summary>Returns the effective monitoring state, including background failure shutdown.</summary>
     public bool IsEnabled { get { lock (_syncRoot) return _isEnabled && !_isDisposed; } }
 
-    /// <summary>Configures legacy options for Alt escape and first-window restriction.</summary>
-    public void ConfigureCompatibility(bool allowAltEscape, bool onlyFirstWindow)
+    /// <summary>Refresh eligibility and bounds without restarting a disabled or failed monitor.</summary>
+    public void UpdateTargets<TServer>(MouseConfinementSettings settings,
+        IEnumerable<GameClientActivitySnapshot<TServer>> windowClients)
     {
         VerifyOwnerThread();
+        var allowed = settings.GetAllowedProcessIds(windowClients);
+        var offsets = settings.Offsets.Clamp();
         lock (_syncRoot)
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            _allowAltEscape = allowAltEscape;
-            if (_onlyFirstWindow != onlyFirstWindow)
-            {
-                _firstWindow = 0;
-                _firstProcessId = 0;
-            }
-            _onlyFirstWindow = onlyFirstWindow;
-            ClearCachedTarget_NoLock();
-        }
-    }
-
-    /// <summary>Clears the legacy first-window selection without changing its mode.</summary>
-    public void ResetFirstWindow()
-    {
-        VerifyOwnerThread();
-        lock (_syncRoot)
-        {
-            ObjectDisposedException.ThrowIf(_isDisposed, this);
-            _firstWindow = 0;
-            _firstProcessId = 0;
-            ClearCachedTarget_NoLock();
-        }
-    }
-
-    /// <summary>Limits eligible windows to the supplied process IDs. Null allows any game process.</summary>
-    public void SetAllowedProcesses(IEnumerable<int>? processIds)
-    {
-        VerifyOwnerThread();
-        HashSet<int>? allowed = processIds is null ? null : new HashSet<int>(processIds);
-        lock (_syncRoot)
-        {
-            ObjectDisposedException.ThrowIf(_isDisposed, this);
-            if (allowed is null ? _allowedProcessIds is null : _allowedProcessIds?.SetEquals(allowed) == true)
+            if (_allowedProcessIds.SetEquals(allowed) && _offsets == offsets)
                 return;
 
             _allowedProcessIds = allowed;
-            ClearCachedTarget_NoLock();
-        }
-    }
-
-    /// <summary>Sets the four signed offsets and invalidates observations made with the previous bounds.</summary>
-    public void SetOffsets(MouseConfinementOffsets offsets)
-    {
-        VerifyOwnerThread();
-        offsets = offsets.Clamp();
-        lock (_syncRoot)
-        {
-            ObjectDisposedException.ThrowIf(_isDisposed, this);
-            if (_offsets == offsets)
-                return;
-
             _offsets = offsets;
             ClearCachedTarget_NoLock();
         }
@@ -443,34 +396,11 @@ public sealed class MouseConfinementService : IDisposable
                 stateVersion != _stateVersion || GetForegroundWindow() != target.WindowHandle)
                 return false;
 
-            if (_allowedProcessIds is not null && !_allowedProcessIds.Contains(target.ProcessId))
+            if (!_allowedProcessIds.Contains(target.ProcessId))
             {
                 if (_hasCachedTarget)
                     ClearCachedTarget_NoLock();
                 return false;
-            }
-
-            if (_onlyFirstWindow)
-            {
-                if (_firstWindow != 0)
-                {
-                    _ = GetWindowThreadProcessId(_firstWindow, out int ownerId);
-                    if (ownerId != _firstProcessId || !IsWindow(_firstWindow))
-                    {
-                        _firstWindow = 0;
-                        _firstProcessId = 0;
-                    }
-                }
-                if (_firstWindow == 0)
-                {
-                    _firstWindow = target.WindowHandle;
-                    _firstProcessId = target.ProcessId;
-                }
-                if (_firstWindow != target.WindowHandle || _firstProcessId != target.ProcessId)
-                {
-                    ClearCachedTarget_NoLock();
-                    return false;
-                }
             }
 
             if (!_hasCachedTarget || _cachedTarget.WindowHandle != target.WindowHandle ||
@@ -793,8 +723,8 @@ public sealed class MouseConfinementService : IDisposable
     /// <summary>
     /// Uses Alt as the fixed temporary escape hotkey for cursor confinement.
     /// </summary>
-    private bool IsSuspendKeyPressed()
-        => Volatile.Read(ref _allowAltEscape) && IsAnyKeyDown(VkMenu, VkLMenu, VkRMenu);
+    private static bool IsSuspendKeyPressed()
+        => IsAnyKeyDown(VkMenu, VkLMenu, VkRMenu);
 
     private static bool IsKeyDown(int virtualKey)
         => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
@@ -869,10 +799,6 @@ public sealed class MouseConfinementService : IDisposable
         public uint Time;
         public nint ExtraInfo;
     }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindow(nint windowHandle);
 
     [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
