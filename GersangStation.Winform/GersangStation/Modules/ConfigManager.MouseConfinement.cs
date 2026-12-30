@@ -4,8 +4,7 @@ using System.Globalization;
 namespace GersangStation.Modules;
 
 internal static partial class ConfigManager {
-    // Spaces cannot occur in account IDs, which share the same appSettings collection.
-    private const string MouseConfinementKey = "Mouse Confinement";
+    private const string MouseConfinementKey = "mouse_confinement";
 
     public static MouseConfinementSettings GetMouseConfinementSettings() {
         string[] values = GetConfig(MouseConfinementKey).Split(';');

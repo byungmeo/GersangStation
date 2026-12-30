@@ -12,7 +12,7 @@ Read only the section relevant to the change. Paths below are relative to `Gersa
 
 ## Mouse adapter
 
-`GersangStation/Modules/MouseConfinementController.cs` applies the shared slot selection and edge offsets on the form thread. `ConfigManager` stores `Mouse Confinement` as `enabled;clients;left;top;right;bottom`. Confinement defaults to off. Engine behavior and runtime validation are defined in the [shared contract](../../GersangStation.Shared/README.md).
+`GersangStation/Modules/MouseConfinementController.cs` applies the shared slot selection and edge offsets on the form thread. `ConfigManager` stores `mouse_confinement` as `enabled;clients;left;top;right;bottom`. The second field is a bitmask. Slots 1, 2 and 3 contribute 1, 2 and 4 respectively, so 0 selects no slots and 7 selects all three. Confinement defaults to off. Engine behavior and runtime validation are defined in the [shared contract](../../GersangStation.Shared/README.md).
 
 ## Updater
 
