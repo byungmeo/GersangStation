@@ -278,18 +278,17 @@ public partial class Form1 : MaterialForm {
         materialComboBox_account_2.Items.Clear();
         materialComboBox_account_3.Items.Clear();
 
-        RefreshAccountIds();
+        var accounts = ConfigManager.GetAccounts();
+        RefreshAccountIds(accounts);
 
         materialComboBox_account_1.Items.Add("계정 미선택");
         materialComboBox_account_2.Items.Add("계정 미선택");
         materialComboBox_account_3.Items.Add("계정 미선택");
 
-        foreach (var item in accountIds) {
-            string id = ConfigManager.GetConfig(item + "_nickname");
-            if(id == "") id = item;
-            materialComboBox_account_1.Items.Add(id);
-            materialComboBox_account_2.Items.Add(id);
-            materialComboBox_account_3.Items.Add(id);
+        foreach (var account in accounts) {
+            materialComboBox_account_1.Items.Add(account.DisplayName);
+            materialComboBox_account_2.Items.Add(account.DisplayName);
+            materialComboBox_account_3.Items.Add(account.DisplayName);
         }
 
         materialComboBox_account_1.Items.Add("SNS_네이버");
@@ -303,18 +302,10 @@ public partial class Form1 : MaterialForm {
         materialComboBox_account_3.Items.Add("SNS_구글");
 
         byte current_preset = Byte.Parse(ConfigManager.GetConfig("current_preset"));
-        int[] index = Array.ConvertAll(ConfigManager.GetConfig("current_comboBox_index_preset_" + current_preset).Split(';'), s => int.Parse(s));
-
-        try {
-            materialComboBox_account_1.SelectedIndex = index[0];
-            materialComboBox_account_2.SelectedIndex = index[1];
-            materialComboBox_account_3.SelectedIndex = index[2];
-        } catch(ArgumentOutOfRangeException) {
-            materialComboBox_account_1.SelectedIndex = 0;
-            materialComboBox_account_2.SelectedIndex = 0;
-            materialComboBox_account_3.SelectedIndex = 0;
-        }
-
+        int[] index = ConfigManager.GetPreset(current_preset, accounts.Length) ?? [0, 0, 0];
+        materialComboBox_account_1.SelectedIndex = index[0];
+        materialComboBox_account_2.SelectedIndex = index[1];
+        materialComboBox_account_3.SelectedIndex = index[2];
         materialComboBox_account_1.Refresh();
         materialComboBox_account_2.Refresh();
         materialComboBox_account_3.Refresh();
@@ -857,7 +848,12 @@ public partial class Form1 : MaterialForm {
         if (comboBox.SelectedIndex < 0) return;
 
         byte current_preset = Byte.Parse(ConfigManager.GetConfig("current_preset"));
-        int[] temp = Array.ConvertAll(ConfigManager.GetConfig("current_comboBox_index_preset_" + current_preset).Split(';'), s => int.Parse(s));
+        var temp = ConfigManager.GetPreset(current_preset, accountIds.Length);
+        if (temp == null) {
+            LoadAccountComboBox();
+            MessageBox.Show(this, $"프리셋 {current_preset}의 계정 선택 정보가 올바르지 않아 변경할 수 없습니다.", "계정 설정");
+            return;
+        }
 
         if(comboBox.Equals(materialComboBox_account_1)) {
             temp[0] = comboBox.SelectedIndex;

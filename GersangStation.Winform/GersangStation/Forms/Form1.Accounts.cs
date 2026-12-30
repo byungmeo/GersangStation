@@ -33,8 +33,8 @@ public partial class Form1 {
         browserLifetime.Dispose();
     }
 
-    private void RefreshAccountIds() {
-        var ids = ConfigManager.GetConfig("account_list").Split(';', StringSplitOptions.RemoveEmptyEntries);
+    private void RefreshAccountIds(SavedAccount[] accounts) {
+        var ids = accounts.Select(account => account.Id).ToArray();
         foreach (string removed in accountIds.Except(ids, StringComparer.OrdinalIgnoreCase))
             accountBrowser?.Sessions.Forget(removed);
         accountIds = ids;

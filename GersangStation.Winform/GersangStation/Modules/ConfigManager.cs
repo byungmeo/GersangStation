@@ -3,11 +3,10 @@ using System.Configuration;
 using System.Text;
 
 namespace GersangStation.Modules;
-internal static class ConfigManager {
-    public static Configuration configuration = ConfigurationManager.OpenExeConfiguration(ConfigurationUserLevel.None);
+internal static partial class ConfigManager {
+    private static readonly Lock WriteLock = new();
 
-    public static void Validation() {
-         Dictionary<string, string> keyValuePairs = new Dictionary<string, string> {
+    private static readonly Dictionary<string, string> Defaults = new(StringComparer.OrdinalIgnoreCase) {
             { "current_preset", "1" },
             { "account_list", "" },
             { "current_comboBox_index_preset_1", "0;0;0" },
@@ -50,6 +49,9 @@ internal static class ConfigManager {
             { "use_symbolic", "True" }
         };
 
+    private static bool IsReservedKey(string key) => Defaults.ContainsKey(key);
+
+    public static void Validation() {
         if(false == ExistsConfigFile()) {
             string msg = "바탕화면에 바로가기를 생성하시겠습니까?";
             DialogResult dr = MessageBox.Show(msg, "바로가기 생성", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
@@ -68,7 +70,7 @@ internal static class ConfigManager {
                     Link.Save();
                 } catch(Exception ex) {
                     MessageBox.Show("바로가기 생성 도중 오류가 발생하였습니다.\n" + ex.Message, "오류 발생", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    CreateConfigFile(keyValuePairs);
+                    CreateConfigFile();
                     return;
                 }
             }
@@ -83,37 +85,41 @@ internal static class ConfigManager {
                     string fileFullPath = openFileDialog.FileName;
                     string destPath = Application.StartupPath + "\\GersangStation.dll.config";
                     System.IO.File.Copy(fileFullPath, destPath, true);
-                    CheckKey(keyValuePairs);
+                    ConfigurationManager.RefreshSection("appSettings");
+                    CheckKey();
                     return;
                 }
             }
-            CreateConfigFile(keyValuePairs);
+            CreateConfigFile();
         }
-        else CheckKey(keyValuePairs);
+        else CheckKey();
     }
 
-    private static void CheckKey(Dictionary<string, string> keyValuePairs) {
-        foreach(var item in keyValuePairs) {
-            KeyValueConfigurationElement element = configuration.AppSettings.Settings[item.Key];
-            if(element == null)
-                AddConfig(item.Key, item.Value);
-            else if(item.Value != "" && element.Value == "")
-                SetConfig(item.Key, item.Value);
-        }
+    private static void CheckKey() {
+        if (Defaults.All(pair => ConfigurationManager.AppSettings[pair.Key] is { } value &&
+            (value != "" || pair.Value == ""))) return;
+
+        UpdateSettings(settings => {
+            foreach (var (key, value) in Defaults) {
+                if (settings[key] == null) settings.Add(key, value);
+                else if (value != "" && settings[key].Value == "") settings[key].Value = value;
+            }
+        });
     }
 
-    private static void CreateConfigFile(Dictionary<string, string> keyValuePairs) {
+    private static void CreateConfigFile() {
         StringBuilder sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\" ?>");
         sb.AppendLine("<configuration>");
         sb.AppendLine("<appSettings>");
 
-        foreach(var item in keyValuePairs) AddKey(sb, item.Key, item.Value);
+        foreach(var item in Defaults) AddKey(sb, item.Key, item.Value);
 
         sb.AppendLine("</appSettings>");
         sb.AppendLine("</configuration>");
 
         System.IO.File.WriteAllText(Application.StartupPath + @"\GersangStation.dll.config", sb.ToString());
+        ConfigurationManager.RefreshSection("appSettings");
     }
 
     private static void AddKey(StringBuilder sb, string key, string value) {
@@ -131,33 +137,16 @@ internal static class ConfigManager {
     }
 
     public static void SetConfig(string key, string value) {
-        configuration.AppSettings.Settings[key].Value = value;
-        SaveConfig();
+        UpdateSettings(settings => settings[key].Value = value);
     }
 
-    public static void AddConfig(string key, string value) {
-        configuration.AppSettings.Settings.Remove(key);
-        configuration.AppSettings.Settings.Add(key, value);
-        SaveConfig();
-    }
-
-    public static void RemoveConfig(string key) {
-        configuration.AppSettings.Settings.Remove(key);
-        SaveConfig();
-    }
-
-    private static void SaveConfig() {
-        configuration.Save(ConfigurationSaveMode.Full, true);
-        ConfigurationManager.RefreshSection("appSettings");
-    }
-
-    public static string GetKeyByValue(string value) {
-        //중복되지 않는 Value를 사용하는 Key여야만 원하는 결과를 얻을 수 있습니다.
-        foreach(KeyValueConfigurationElement item in configuration.AppSettings.Settings) {
-            if(item.Value == value) {
-                return item.Key;
-            }
+    // 변경 도중 예외가 발생해도 다음 저장에 미완료 변경 사항이 섞이지 않도록 분리합니다.
+    private static void UpdateSettings(Action<KeyValueConfigurationCollection> update) {
+        lock (WriteLock) {
+            var config = ConfigurationManager.OpenExeConfiguration(ConfigurationUserLevel.None);
+            update(config.AppSettings.Settings);
+            config.Save(ConfigurationSaveMode.Modified);
+            ConfigurationManager.RefreshSection("appSettings");
         }
-        return "";
     }
 }
