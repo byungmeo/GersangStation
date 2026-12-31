@@ -59,6 +59,33 @@ Check(direct.IsValid() && direct.GetBindings().SequenceEqual(Enumerable.Range(0,
 Check(!direct.WithHotkey(1, direct.Client1Hotkey).IsValid() && (cycle with { ExcludedClientsMask = 6 }).IsValid() &&
     !(cycle with { ExcludedClientsMask = 7 }).IsValid(), "duplicate direct shortcuts and full cycle exclusion rejected");
 
+var capture = new WindowSwitchHotkeyCapture();
+const WindowSwitchModifiers none = WindowSwitchModifiers.None;
+const WindowSwitchModifiers ctrl = WindowSwitchModifiers.Control;
+Check(!capture.Update(true, ctrl, ['X']) && capture.Candidate is null, "ignore keys held when shortcut editor opens");
+capture.Update(true, none, []);
+Check(capture.Update(true, ctrl, ['X']) && capture.Candidate == new WindowSwitchHotkey(ctrl, 'X'),
+    "capture one shortcut");
+capture.Update(true, none, ['X']);
+capture.Update(true, none, []);
+Check(!capture.HasNewCombination && capture.Candidate == new WindowSwitchHotkey(ctrl, 'X'),
+    "modifier released first keeps shortcut");
+capture.Update(false, ctrl, ['Y']);
+capture.Update(true, ctrl, ['Y']);
+Check(capture.Candidate == new WindowSwitchHotkey(ctrl, 'X'), "ignore background keys until released on focus return");
+capture.Update(true, none, []);
+capture.Update(true, ctrl, ['Y', 'Z']);
+Check(capture.HasNewCombination && capture.Candidate is null && capture.Error != null, "reject simultaneous main keys");
+capture.Update(true, ctrl, ['Y']);
+Check(capture.Candidate == new WindowSwitchHotkey(ctrl, 'Y') && capture.Error == null, "replace invalid shortcut");
+Check(!new WindowSwitchHotkey(none, 'P').IsValid &&
+    !new WindowSwitchHotkey(WindowSwitchModifiers.Windows, 'P').IsValid &&
+    !new WindowSwitchHotkey(ctrl, 0x7B).IsValid &&
+    !new WindowSwitchHotkey(WindowSwitchModifiers.Alt, 0x73).IsValid &&
+    !new WindowSwitchHotkey(ctrl | WindowSwitchModifiers.Alt, 0x2E).IsValid, "reject reserved shortcuts");
+Check(Enumerable.Range(0, 7).All(mask => (cycle with { ExcludedClientsMask = mask }).IsValid()) &&
+    !(cycle with { ExcludedClientsMask = -1 }).IsValid(), "cycle allows any zero to two excluded clients");
+
 var idle = LaunchButtonState.Resolve(false, false, true);
 Check(idle.Enabled && !idle.Busy && !idle.Running, "idle button");
 var pending = LaunchButtonState.Resolve(true, false, false);

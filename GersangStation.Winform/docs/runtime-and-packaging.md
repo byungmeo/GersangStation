@@ -14,6 +14,12 @@ Read only the section relevant to the change. Paths below are relative to `Gersa
 
 `GersangStation/Modules/MouseConfinementController.cs` applies the shared slot selection and edge offsets on the form thread. `ConfigManager` stores `mouse_confinement` as `enabled;clients;left;top;right;bottom`. The second field is a bitmask. Slots 1, 2 and 3 contribute 1, 2 and 4 respectively, so 0 selects no slots and 7 selects all three. Confinement defaults to off. Engine behavior and runtime validation are defined in the [shared contract](../../GersangStation.Shared/README.md).
 
+## Game window switching
+
+`game_window_switch` stores `enabled;mode;game_only;exclude_minimized;excluded_clients`, followed by four `modifiers;virtual_key` pairs (cycle, slots 1–3) and the cycle and direct methods. The feature defaults to off. The mode and method values follow [the shared settings](../../GersangStation.Shared/GameWindows/Switching/WindowSwitchSettings.cs) and [method enum](../../GersangStation.Shared/GameWindows/Switching/WindowSwitchModels.cs).
+
+The [shared switcher](../../GersangStation.Shared/GameWindows/Switching/GameWindowSwitchController.cs) receives assigned running slots from `GameMonitor.WindowClients`. Cycling defaults to Raw Input with AttachThreadInput and direct shortcuts to WM_SETHOTKEY. Only cycling skips minimized windows and up to two excluded slots (bitmask 0–6). The shortcut editor suspends switching until it closes and checks conflicts before saving.
+
 ## Game window placement
 
 `game_window_placement` stores `enabled;move_on_launch;clients;x1;y1;x2;y2;x3;y3`. Coordinates are signed screen coordinates for each global slot. The client bitmask uses the same 1, 2 and 4 values as mouse confinement. Both switches default to off.

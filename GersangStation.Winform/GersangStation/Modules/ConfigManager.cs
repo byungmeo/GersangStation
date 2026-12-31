@@ -44,6 +44,7 @@ internal static partial class ConfigManager {
             { "prev_announcement", "" },
             { "last_seen_announcement_id", "" },
             { MouseConfinementKey, FormatMouseConfinement(MouseConfinementSettings.Default) },
+            { WindowSwitchKey, FormatWindowSwitch(WindowSwitchOptions.Default) },
             { GameWindowPlacementKey, FormatGameWindowPlacement(GameWindowPlacementSettings.Default) },
             { "use_symbolic", "True" }
         };
