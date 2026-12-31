@@ -36,7 +36,7 @@ public partial class Form1 {
             startupStateKnown = true;
             materialButton_setting_startup.Text = startupSource == null ? "시작 프로그램 등록" : "시작 프로그램 해제";
             if(change) {
-                MessageBox.Show(this, $"Windows 로그인 시 자동 실행을 {action}했습니다.",
+                CenteredMessageBox.Show(this, $"Windows 로그인 시 자동 실행을 {action}했습니다.",
                     $"시작 프로그램 {action} 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         } catch(Exception ex) {
@@ -45,7 +45,7 @@ public partial class Form1 {
             if(IsDisposed) return;
             materialButton_setting_startup.Text = "시작 프로그램 확인";
             if(showMessage) {
-                MessageBox.Show(this, ex.Message, $"시작 프로그램 {action} 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                CenteredMessageBox.Show(this, ex.Message, $"시작 프로그램 {action} 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         } finally {
             startupBusy = false;

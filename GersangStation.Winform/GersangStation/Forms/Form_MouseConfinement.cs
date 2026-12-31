@@ -112,7 +112,7 @@ internal sealed class Form_MouseConfinement : MaterialForm {
         catch (Exception ex) {
             Logger.Log("MouseConfinement.Save", ex);
             Restore();
-            MessageBox.Show(this, "설정을 저장하지 못해 이전 값으로 되돌렸습니다.", "저장 오류",
+            CenteredMessageBox.Show(this, "설정을 저장하지 못해 이전 값으로 되돌렸습니다.", "저장 오류",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }

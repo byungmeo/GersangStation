@@ -20,7 +20,7 @@ public class EncryptionSupporter {
             throw;
         } catch (Exception e) {
             Trace.WriteLine(e.Message);
-            MessageBox.Show("패스워드를 복호화 하던 도중 예외가 발생하였습니다.\n관리자에게 문의해주세요.", "패스워드 복호화 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            CenteredMessageBox.Show(Form.ActiveForm, "패스워드를 복호화 하던 도중 예외가 발생하였습니다.\n관리자에게 문의해주세요.", "패스워드 복호화 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         return PasswordUnprotect;

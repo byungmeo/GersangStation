@@ -91,14 +91,14 @@ public partial class Form_ClientSetting : MaterialForm {
         path = ConfigManager.GetConfig(mainClientPathConfigKey);
 
         if(path != mainClientPath) {
-            DialogResult dr = MessageBox.Show("현재 변경사항을 저장 후 생성하시겠습니까?", "변경사항 감지", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, "현재 변경사항을 저장 후 생성하시겠습니까?", "변경사항 감지", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if(dr != DialogResult.OK) return;
             Save();
             path = ConfigManager.GetConfig(mainClientPathConfigKey);
         }
 
         if(path == "") {
-            MessageBox.Show("본클라 경로가 설정되지 않았습니다.", "생성 불가", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            CenteredMessageBox.Show(this, "본클라 경로가 설정되지 않았습니다.", "생성 불가", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -172,7 +172,7 @@ public partial class Form_ClientSetting : MaterialForm {
         button_ok.Click += (sender, e) => {
             if(!ClientDirectoryValidator.TryGetSiblingPaths(path, textBox_second.Text, textBox_third.Text,
                 out secondPath, out thirdPath, out string reason)) {
-                MessageBox.Show(dialog_name, reason + "\n다시 입력해주세요.", "잘못된 폴더명", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                CenteredMessageBox.Show(dialog_name, reason + "\n다시 입력해주세요.", "잘못된 폴더명", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -201,10 +201,10 @@ public partial class Form_ClientSetting : MaterialForm {
                     ConfigManager.SetConfig($"client_path_{Opt}3", textBox_path_3.Text);
                 }
                 Save();
-                MessageBox.Show(this, "다클라 생성을 완료하였습니다.\n다클라 폴더의 이름은 " + secondName + ", " + thirdName + " 입니다.", "다클라 생성", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                CenteredMessageBox.Show(this, "다클라 생성을 완료하였습니다.\n다클라 폴더의 이름은 " + secondName + ", " + thirdName + " 입니다.", "다클라 생성", MessageBoxButtons.OK, MessageBoxIcon.Information);
             } catch(Exception ex) {
                 Trace.WriteLine(ex.Message);
-                MessageBox.Show(this, "다클라 생성중 오류가 발생한 것 같습니다. 문의해주세요.\n" + ex.StackTrace, "다클라 생성", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                CenteredMessageBox.Show(this, "다클라 생성중 오류가 발생한 것 같습니다. 문의해주세요.\n" + ex.StackTrace, "다클라 생성", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
@@ -216,7 +216,7 @@ public partial class Form_ClientSetting : MaterialForm {
         string path = ConfigManager.GetConfig(mainClientPathConfigKey);
 
         if(path != mainClientPath) {
-            DialogResult dr = MessageBox.Show(this, "현재 변경사항을 저장 후 생성하시겠습니까?", "변경사항 감지", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, "현재 변경사항을 저장 후 생성하시겠습니까?", "변경사항 감지", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if(dr == DialogResult.OK) {
                 Save();
                 path = ConfigManager.GetConfig(mainClientPathConfigKey);
@@ -224,7 +224,7 @@ public partial class Form_ClientSetting : MaterialForm {
         }
 
         if(path == "") {
-            MessageBox.Show(this, "본클라 경로가 설정되지 않았습니다.", "패치 불가", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            CenteredMessageBox.Show(this, "본클라 경로가 설정되지 않았습니다.", "패치 불가", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -237,7 +237,7 @@ public partial class Form_ClientSetting : MaterialForm {
 
     private void Form_ClientSetting_FormClosing(object sender, FormClosingEventArgs e) {
         if(isChanged) {
-            DialogResult dr = MessageBox.Show(this, "변경 사항을 저장 하시겠습니까?", "변경사항 감지", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, "변경 사항을 저장 하시겠습니까?", "변경사항 감지", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if(dr == DialogResult.OK)
                 Save();
         }

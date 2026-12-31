@@ -25,7 +25,7 @@ public partial class Form1 {
                 Win32Exception native => $"창 전환 단축키를 적용하지 못했습니다. (Windows 오류 {native.NativeErrorCode})",
                 _ => "창 전환 중 오류가 발생했습니다."
             };
-            MessageBox.Show(ActiveForm ?? this, message, "창 전환", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            CenteredMessageBox.Show(ActiveForm ?? this, message, "창 전환", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         };
         RefreshControls();
         toggle.Enabled = true;
@@ -36,7 +36,7 @@ public partial class Form1 {
             } catch (Exception ex) {
                 Logger.Log("WindowSwitch.Toggle", ex);
                 RefreshControls();
-                MessageBox.Show(this, "창 전환 설정을 저장하지 못했습니다.", "설정 오류",
+                CenteredMessageBox.Show(this, "창 전환 설정을 저장하지 못했습니다.", "설정 오류",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }

@@ -46,6 +46,10 @@ internal sealed class ModalOverlay : Control {
     }
 
     public static DialogResult ShowDialog(Form owner, Form dialog) {
+        if (dialog.StartPosition == FormStartPosition.CenterParent &&
+            (!owner.Visible || owner.WindowState == FormWindowState.Minimized))
+            dialog.StartPosition = FormStartPosition.CenterScreen;
+
         using ModalOverlay overlay = Attach(owner);
 
         // 메뉴 창의 투명 영역까지 덮으면 본문이 두 번 어두워지므로 메뉴 컨트롤에만 붙입니다.

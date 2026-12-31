@@ -29,7 +29,7 @@ internal class VersionChecker {
         try {
             return ReadVersion(path_main).ToString();
         } catch(Exception e) {
-            MessageBox.Show(owner, "현재 거상 버전 확인 중 오류가 발생하였습니다.\n문의해주세요." + e.Message
+            CenteredMessageBox.Show(owner, "현재 거상 버전 확인 중 오류가 발생하였습니다.\n문의해주세요." + e.Message
                 , "거상 경로 확인 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return "";
         }
@@ -46,7 +46,7 @@ internal class VersionChecker {
             return CheckServerVsn(url_vsn);
         }
         catch(Exception e) {
-            MessageBox.Show(owner, "거상 최신 버전 확인 중 오류가 발생하였습니다.\n문의해주세요.\n" + e.Message
+            CenteredMessageBox.Show(owner, "거상 최신 버전 확인 중 오류가 발생하였습니다.\n문의해주세요.\n" + e.Message
                 , "거상 경로 확인 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return "";
         }

@@ -82,7 +82,7 @@ public partial class Form1 {
         if (accountBusy) return;
         var (id, provider) = SelectedMember(slot);
         if (!launch && id == null && provider == null) {
-            MessageBox.Show(this, "계정을 먼저 선택해주세요.", "계정 미선택");
+            CenteredMessageBox.Show(this, "계정을 먼저 선택해주세요.", "계정 미선택");
             return;
         }
         Server server = currentServer;
@@ -127,7 +127,7 @@ public partial class Form1 {
                 InvalidOperationException => ex.Message,
                 _ => "계정 처리 중 오류가 발생했습니다. 다시 시도해주세요."
             };
-            MessageBox.Show(this, message, launch ? "게임 실행 실패" : "홈페이지 로그인 실패",
+            CenteredMessageBox.Show(this, message, launch ? "게임 실행 실패" : "홈페이지 로그인 실패",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         } finally {
             if (session != null) gameMonitor!.Release(session, token.IsCancellationRequested);
@@ -164,7 +164,7 @@ public partial class Form1 {
                 : sessions.PrepareAsync(login.AccountId, browser, ct), sessions.Apply,
             prompt => SubmitOtpAsync(browser, login, prompt, token),
             message => {
-                MessageBox.Show(this, message, "OTP 인증 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                CenteredMessageBox.Show(this, message, "OTP 인증 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return Task.CompletedTask;
             });
         using var flow = new LoginRequest(login, host, token);
@@ -207,7 +207,7 @@ public partial class Form1 {
                 var deferral = e.GetDeferral();
                 BeginInvoke(() => {
                     try {
-                        if (!token.IsCancellationRequested && MessageBox.Show(this, e.Message, "확인",
+                        if (!token.IsCancellationRequested && CenteredMessageBox.Show(this, e.Message, "확인",
                             MessageBoxButtons.YesNo) == DialogResult.Yes) e.Accept();
                     } finally { deferral.Complete(); }
                 });
@@ -224,7 +224,7 @@ public partial class Form1 {
                     break;
                 case LoginFailureReason.Unknown:
                     BeginInvoke(() => {
-                        if (!token.IsCancellationRequested) MessageBox.Show(this, message, "홈페이지 안내");
+                        if (!token.IsCancellationRequested) CenteredMessageBox.Show(this, message, "홈페이지 안내");
                     });
                     break;
                 default:

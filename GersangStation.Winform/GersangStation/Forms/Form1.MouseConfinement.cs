@@ -19,7 +19,7 @@ public partial class Form1 {
             } catch (Exception ex) {
                 Logger.Log("MouseConfinement.Toggle", ex);
                 RefreshControls();
-                MessageBox.Show(this, "마우스 가두기 설정을 변경하지 못했습니다.", "설정 오류",
+                CenteredMessageBox.Show(this, "마우스 가두기 설정을 변경하지 못했습니다.", "설정 오류",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }

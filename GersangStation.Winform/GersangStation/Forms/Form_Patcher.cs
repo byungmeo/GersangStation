@@ -37,7 +37,7 @@ public partial class Form_Patcher : MaterialForm {
         int? current = VersionChecker.LowestPatchVersion(ConfigManager.GetConfig(key + 1),
             ConfigManager.GetConfig(key + 2), ConfigManager.GetConfig(key + 3));
         if (current == null) {
-            MessageBox.Show(owner, "버전이 30000 이상인 클라이언트를 찾지 못했습니다. 설치 경로와 버전 파일을 확인해주세요.",
+            CenteredMessageBox.Show(owner, "버전이 30000 이상인 클라이언트를 찾지 못했습니다. 설치 경로와 버전 파일을 확인해주세요.",
                 "패치 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -87,7 +87,7 @@ public partial class Form_Patcher : MaterialForm {
             string text = textBox_currentVersion.Text;
             // 비어있으면 안되며, 숫자 형식이어야 하고, 반드시 5자여야 한다
             if(text == "" || false == int.TryParse(text, out int result) || text.Length != 5) {
-                MessageBox.Show("현재 버전을 확인해주세요.\n버전은 5자리 숫자로 이루어져 있습니다.", "현재 버전 확인", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                CenteredMessageBox.Show(this, "현재 버전을 확인해주세요.\n버전은 5자리 숫자로 이루어져 있습니다.", "현재 버전 확인", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             version_current = textBox_currentVersion.Text;
@@ -125,7 +125,7 @@ public partial class Form_Patcher : MaterialForm {
 
         int equal = 1;
         if(version_current == version_latest) {
-            DialogResult dr = MessageBox.Show(this, "현재 버전과 최신 버전이 같습니다.\n그래도 패치 하시겠습니까?", "버전 같음", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, "현재 버전과 최신 버전이 같습니다.\n그래도 패치 하시겠습니까?", "버전 같음", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if(dr == DialogResult.No) {
                 this.DialogResult = DialogResult.OK;
                 return;
@@ -159,14 +159,14 @@ public partial class Form_Patcher : MaterialForm {
     private void Worker_RunWorkerCompleted(object? sender, RunWorkerCompletedEventArgs e) {
         if(patchSucceeded) {
             materialButton_startPatch.Text = "패치 완료";
-            MessageBox.Show(this, "패치가 모두 완료되었습니다.", "패치 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            CenteredMessageBox.Show(this, "패치가 모두 완료되었습니다.", "패치 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
             this.DialogResult = DialogResult.OK;
             return;
         }
 
         materialButton_startPatch.Text = "패치 실패";
         if(!string.IsNullOrWhiteSpace(patchFailureMessage)) {
-            MessageBox.Show(this, patchFailureMessage, "패치 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            CenteredMessageBox.Show(this, patchFailureMessage, "패치 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -433,7 +433,7 @@ public partial class Form_Patcher : MaterialForm {
 
     private void Form_Patcher_FormClosing(object sender, FormClosingEventArgs e) {
         if(worker.IsBusy) {
-            DialogResult dr = MessageBox.Show("패치 중에는 중단할 수 없습니다.", "중단 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            DialogResult dr = CenteredMessageBox.Show(this, "패치 중에는 중단할 수 없습니다.", "중단 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             e.Cancel = true;
         }
     }

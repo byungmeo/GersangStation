@@ -54,7 +54,7 @@ internal static partial class ConfigManager {
     public static void Validation() {
         if(false == ExistsConfigFile()) {
             string msg = "바탕화면에 바로가기를 생성하시겠습니까?";
-            DialogResult dr = MessageBox.Show(msg, "바로가기 생성", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            DialogResult dr = CenteredMessageBox.Show(Form.ActiveForm, msg, "바로가기 생성", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if(dr == DialogResult.Yes) {
                 try {
                     string path = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -69,14 +69,14 @@ internal static partial class ConfigManager {
                     Link.TargetPath = Application.ExecutablePath;
                     Link.Save();
                 } catch(Exception ex) {
-                    MessageBox.Show("바로가기 생성 도중 오류가 발생하였습니다.\n" + ex.Message, "오류 발생", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    CenteredMessageBox.Show(Form.ActiveForm, "바로가기 생성 도중 오류가 발생하였습니다.\n" + ex.Message, "오류 발생", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     CreateConfigFile();
                     return;
                 }
             }
 
             msg = "이전 버전에서 입력한 계정정보를 불러오시겠습니까?\n자세한 방법은 설치 웹사이트를 참고 바랍니다.";
-            dr = MessageBox.Show(msg, "이전 설정 불러오기", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            dr = CenteredMessageBox.Show(Form.ActiveForm, msg, "이전 설정 불러오기", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if(dr == DialogResult.Yes) {
                 OpenFileDialog openFileDialog = new OpenFileDialog() { Filter = "설정파일|*.config" };
                 dr = openFileDialog.ShowDialog();

@@ -30,7 +30,7 @@ internal static class ClientCreator {
 
     public static void ShowReinstallRequiredDialog(Form owner, string message, string title) {
         InvokeUi(owner, () => {
-            DialogResult dr = MessageBox.Show(owner,
+            DialogResult dr = CenteredMessageBox.Show(owner,
                 message + "\n\n안내 페이지를 여시겠습니까?",
                 title,
                 MessageBoxButtons.YesNo,
@@ -48,7 +48,7 @@ internal static class ClientCreator {
 
         string clientKind = isOrg ? "본클라" : "다클라";
         InvokeUi(owner, () => {
-            MessageBox.Show(owner,
+            CenteredMessageBox.Show(owner,
                 reason + $"\n{path}",
                 $"잘못된 {clientKind} 경로",
                 MessageBoxButtons.OK,
@@ -387,7 +387,7 @@ internal static class ClientCreator {
 
     private static void ShowCreateClientFailure(Form owner, string reason) {
         InvokeUi(owner, () => {
-            MessageBox.Show(owner,
+            CenteredMessageBox.Show(owner,
                 reason,
                 "다클라 생성 실패",
                 MessageBoxButtons.OK,

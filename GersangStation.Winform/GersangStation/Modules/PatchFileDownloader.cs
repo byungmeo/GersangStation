@@ -29,7 +29,7 @@ internal class PatchFileDownloader {
             if(list_retry.Count > 0) {
                 Trace.WriteLine($"{NUM_RETRY}번의 재다운로드 시도 결과 모든 파일을 재다운로드 하는데 실패하였습니다.");
                 foreach(var item in list_retry) Trace.WriteLine("다운로드 실패한 파일 주소 : " + item.Key);
-                if(quiet != true) MessageBox.Show($"{NUM_RETRY}번의 패치 재시도에도 불구하고\n모든 파일을 다운로드하는데 실패하였습니다.\n인터넷 환경을 확인해주시고 다시 패치를 진행해주세요.", "패치 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if(quiet != true) CenteredMessageBox.Show(Form.ActiveForm, $"{NUM_RETRY}번의 패치 재시도에도 불구하고\n모든 파일을 다운로드하는데 실패하였습니다.\n인터넷 환경을 확인해주시고 다시 패치를 진행해주세요.", "패치 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 list_retry.Clear();
                 return false;
             } else Trace.WriteLine("모든 파일을 성공적으로 다운로드 하였습니다.");

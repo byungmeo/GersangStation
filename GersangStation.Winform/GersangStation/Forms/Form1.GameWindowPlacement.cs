@@ -25,7 +25,7 @@ public partial class Form1 {
             } catch (Exception ex) {
                 Logger.Log("GameWindowPlacement.Toggle", ex);
                 RefreshControls();
-                MessageBox.Show(this, "창 위치 설정을 저장하지 못했습니다.", "설정 오류",
+                CenteredMessageBox.Show(this, "창 위치 설정을 저장하지 못했습니다.", "설정 오류",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }

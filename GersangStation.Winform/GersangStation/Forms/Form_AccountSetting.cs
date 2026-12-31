@@ -125,11 +125,11 @@ public partial class Form_AccountSetting : MaterialForm {
             try {
                 originalPassword = EncryptionSupporter.Unprotect(ConfigManager.GetConfig(original.Id));
             } catch (CryptographicException) {
-                MessageBox.Show(this, "저장된 비밀번호를 복호화할 수 없습니다.", "계정 수정");
+                CenteredMessageBox.Show(this, "저장된 비밀번호를 복호화할 수 없습니다.", "계정 수정");
                 return;
             }
             if (originalPassword == "") {
-                MessageBox.Show(this, "저장된 비밀번호를 읽을 수 없어 수정할 수 없습니다.", "계정 수정");
+                CenteredMessageBox.Show(this, "저장된 비밀번호를 읽을 수 없어 수정할 수 없습니다.", "계정 수정");
                 return;
             }
             checkBox_useNickname.Checked = original.DisplayName != original.Id;
@@ -143,7 +143,7 @@ public partial class Form_AccountSetting : MaterialForm {
             string password = textBox_pw.Text;
             string nickname = textBox_nickname.Text;
             if (original != null && password != originalPassword && password.Contains(' ')) {
-                MessageBox.Show(dialog_addAccount, "패스워드에 공백이 포함되어 있습니다.\n다시 입력 해주세요.");
+                CenteredMessageBox.Show(dialog_addAccount, "패스워드에 공백이 포함되어 있습니다.\n다시 입력 해주세요.");
                 return;
             }
 
@@ -161,7 +161,7 @@ public partial class Form_AccountSetting : MaterialForm {
 
     private void materialButton_removeAccount_Click(object sender, EventArgs e) {
         if (SelectedAccount is not { } account) return;
-        if (MessageBox.Show(this, "정말로 삭제하시겠습니까?", "계정 삭제", MessageBoxButtons.YesNo,
+        if (CenteredMessageBox.Show(this, "정말로 삭제하시겠습니까?", "계정 삭제", MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning) != DialogResult.Yes) return;
         if (TrySave(this, () => ConfigManager.RemoveAccount(account))) LoadListBox();
     }
@@ -171,10 +171,10 @@ public partial class Form_AccountSetting : MaterialForm {
             save();
             return true;
         } catch (InvalidDataException ex) {
-            MessageBox.Show(owner, ex.Message, "계정 설정", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            CenteredMessageBox.Show(owner, ex.Message, "계정 설정", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         } catch (Exception ex) when (ex is System.Configuration.ConfigurationErrorsException or
             IOException or UnauthorizedAccessException or CryptographicException or ArgumentException) {
-            MessageBox.Show(owner, "계정 설정을 저장할 수 없습니다. 설정 파일과 쓰기 권한을 확인해주세요.",
+            CenteredMessageBox.Show(owner, "계정 설정을 저장할 수 없습니다. 설정 파일과 쓰기 권한을 확인해주세요.",
                 "계정 설정", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         return false;

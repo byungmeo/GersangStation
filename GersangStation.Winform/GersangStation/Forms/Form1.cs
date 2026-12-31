@@ -129,7 +129,7 @@ public partial class Form1 : MaterialForm {
             Logger.Log("Form1_Load WebView2 initialization success");
         } catch(WebView2RuntimeNotFoundException ex) {
             Logger.Log("Form1_Load WebView2RuntimeNotFoundException", ex);
-            DialogResult dr = MessageBox.Show("거상 스테이션 실행을 위해 WebView2 런타임 설치가 필요합니다.\n설치 하시겠습니까? (Microsoft 공식 다운로드 링크 접속)", "런타임 설치 필요", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, "거상 스테이션 실행을 위해 WebView2 런타임 설치가 필요합니다.\n설치 하시겠습니까? (Microsoft 공식 다운로드 링크 접속)", "런타임 설치 필요", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if(dr == DialogResult.Yes) {
                 Process.Start(new ProcessStartInfo("https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true });
             }
@@ -166,19 +166,19 @@ public partial class Form1 : MaterialForm {
         if(!e.IsSuccess) {
             if(e.InitializationException is DllNotFoundException) {
                 Logger.Log($"실행 파일 위치 : {System.Windows.Forms.Application.StartupPath}");
-                DialogResult dr = MessageBox.Show("실행 파일의 위치가 잘못되었습니다.\n확인 버튼을 누르면 열리는 홈페이지를 참고해주세요.", "잘못된 실행 파일 위치", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                DialogResult dr = CenteredMessageBox.Show(this, "실행 파일의 위치가 잘못되었습니다.\n확인 버튼을 누르면 열리는 홈페이지를 참고해주세요.", "잘못된 실행 파일 위치", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 if(dr == DialogResult.OK) {
                     Process.Start(new ProcessStartInfo("https://github.com/byungmeo/GersangStation/discussions/2") { UseShellExecute = true });
                 }
             } else if(e.InitializationException is WebView2RuntimeNotFoundException) {
-                DialogResult dr = MessageBox.Show("거상 스테이션 실행을 위해 WebView2 런타임 설치가 필요합니다.\n설치 하시겠습니까? (Microsoft 공식 다운로드 링크 접속)", "런타임 설치 필요", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                DialogResult dr = CenteredMessageBox.Show(this, "거상 스테이션 실행을 위해 WebView2 런타임 설치가 필요합니다.\n설치 하시겠습니까? (Microsoft 공식 다운로드 링크 접속)", "런타임 설치 필요", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if(dr == DialogResult.Yes) {
                     Process.Start(new ProcessStartInfo("https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true });
                 }
             } else {
                 Logger.Log("WebView2 초기화 실패", e.InitializationException);
                 Logger.Log($"WebView2 버전 : {webView_main.CoreWebView2?.Environment.BrowserVersionString}");
-                DialogResult dr = MessageBox.Show("WebView2 초기화 중 오류 발생하였습니다. 문의해주세요.\n" + e.InitializationException.Message, "WebView2 초기화 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                DialogResult dr = CenteredMessageBox.Show(this, "WebView2 초기화 중 오류 발생하였습니다. 문의해주세요.\n" + e.InitializationException.Message, "WebView2 초기화 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 if(dr == DialogResult.OK) {
                     Process.Start(new ProcessStartInfo("https://github.com/byungmeo/GersangStation/discussions/3") { UseShellExecute = true });
                 }
@@ -234,7 +234,7 @@ public partial class Form1 : MaterialForm {
                 radio_preset_4.PerformClick();
                 break;
             default:
-                MessageBox.Show("LoadRadioButton에서 오류 발생");
+                CenteredMessageBox.Show(this, "LoadRadioButton에서 오류 발생");
                 break;
         }
     }
@@ -331,7 +331,7 @@ public partial class Form1 : MaterialForm {
 
     private void CheckAccount() {
         if(materialComboBox_account_1.Items.Count <= 1) {
-            DialogResult dr = MessageBox.Show("현재 저장된 계정이 하나도 없습니다.\n계정 설정 화면으로 이동하시겠습니까?", "계정 없음", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, "현재 저장된 계정이 하나도 없습니다.\n계정 설정 화면으로 이동하시겠습니까?", "계정 없음", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if(dr == DialogResult.OK) {
                 OpenAccountSettingDialog();
             }
@@ -476,7 +476,7 @@ public partial class Form1 : MaterialForm {
             string popupMessage = $"새로운 공지사항이 게시되었습니다.\n공지제목 : {announcement.Title}";
             popupMessage += "\n확인하시겠습니까?";
 
-            DialogResult dr = MessageBox.Show(popupMessage, "새로운 공지사항", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, popupMessage, "새로운 공지사항", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if(dr == DialogResult.Yes) {
                 OpenUrl(announcement.Url);
             }
@@ -590,7 +590,7 @@ public partial class Form1 : MaterialForm {
                 string mandatoryMessage = canAutoUpdate
                     ? message + "\n\n필수 업데이트 버전입니다. 확인을 누르면 자동 업데이트를 시작합니다."
                     : message + "\n\n필수 업데이트 버전입니다. 확인을 누르면 업데이트 페이지로 이동합니다.";
-                MessageBox.Show(mandatoryMessage,
+                CenteredMessageBox.Show(this, mandatoryMessage,
                     title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 if(TryStartMiniUpdator(packageUrl, updateUrl, targetVersion, out string? updaterError)) {
                     System.Windows.Forms.Application.Exit();
@@ -598,7 +598,7 @@ public partial class Form1 : MaterialForm {
                 }
 
                 if(!string.IsNullOrWhiteSpace(updaterError)) {
-                    MessageBox.Show("자동 업데이트를 시작하지 못했습니다.\n업데이트 페이지로 이동합니다.\n\n" + updaterError,
+                    CenteredMessageBox.Show(this, "자동 업데이트를 시작하지 못했습니다.\n업데이트 페이지로 이동합니다.\n\n" + updaterError,
                         title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
 
@@ -609,7 +609,7 @@ public partial class Form1 : MaterialForm {
             string optionalMessage = canAutoUpdate
                 ? message + "\n\n업데이트 하시겠습니까? (자동 업데이트 시작)"
                 : message + "\n\n업데이트 하시겠습니까? (업데이트 페이지 접속)";
-            DialogResult dr = MessageBox.Show(optionalMessage,
+            DialogResult dr = CenteredMessageBox.Show(this, optionalMessage,
                 title, MessageBoxButtons.YesNo, MessageBoxIcon.Information);
 
             if(dr == DialogResult.Yes) {
@@ -619,7 +619,7 @@ public partial class Form1 : MaterialForm {
                 }
 
                 if(!string.IsNullOrWhiteSpace(updaterError)) {
-                    MessageBox.Show("자동 업데이트를 시작하지 못했습니다.\n업데이트 페이지로 이동합니다.\n\n" + updaterError,
+                    CenteredMessageBox.Show(this, "자동 업데이트를 시작하지 못했습니다.\n업데이트 페이지로 이동합니다.\n\n" + updaterError,
                         title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
 
@@ -760,7 +760,7 @@ public partial class Form1 : MaterialForm {
         if(radio.Checked == false) { return; }
         string? value = radio.Tag.ToString();
         if(value == null) {
-            MessageBox.Show("RadioButton의 Tag가 Null입니다.");
+            CenteredMessageBox.Show(this, "RadioButton의 Tag가 Null입니다.");
             return;
         }
 
@@ -774,13 +774,13 @@ public partial class Form1 : MaterialForm {
         string? url = ConfigManager.GetConfig("shortcut_" + button.Name.Substring(button.Name.Length - 1, 1));
 
         if(url == null || url.Equals("")) {
-            DialogResult dr = MessageBox.Show("나만의 바로가기 링크가 설정되어 있지 않습니다.\n설정화면으로 이동하시겠습니까?", "바로가기 미설정", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+            DialogResult dr = CenteredMessageBox.Show(this, "나만의 바로가기 링크가 설정되어 있지 않습니다.\n설정화면으로 이동하시겠습니까?", "바로가기 미설정", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if(dr == DialogResult.OK) { OpenShortcuttSettingDialog(); }
             return;
         }
 
         if(!Uri.IsWellFormedUriString(url, UriKind.Absolute)) {
-            MessageBox.Show("잘못된 링크 형식 입니다. 다시 설정해주세요.");
+            CenteredMessageBox.Show(this, "잘못된 링크 형식 입니다. 다시 설정해주세요.");
             return;
         }
 
@@ -798,7 +798,7 @@ public partial class Form1 : MaterialForm {
         var temp = ConfigManager.GetPreset(current_preset, accountIds.Length);
         if (temp == null) {
             LoadAccountComboBox();
-            MessageBox.Show(this, $"프리셋 {current_preset}의 계정 선택 정보가 올바르지 않아 변경할 수 없습니다.", "계정 설정");
+            CenteredMessageBox.Show(this, $"프리셋 {current_preset}의 계정 선택 정보가 올바르지 않아 변경할 수 없습니다.", "계정 설정");
             return;
         }
 
@@ -1038,7 +1038,7 @@ public partial class Form1 : MaterialForm {
         } catch(SocketException ex) when(ex.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied) {
             Logger.Log("GameStart localhost:1818 주소 충돌", ex);
             const string helpUrl = "https://github.com/byungmeo/GersangStation/discussions/198";
-            MessageBox.Show(this,
+            CenteredMessageBox.Show(this,
                 "게임 실행에 필요한 localhost:1818 주소를 사용할 수 없습니다.\n" +
                 "이 안내창을 닫으면 해결방법 안내 웹사이트가 열립니다.\n해결방법을 확인한 후 다시 시도해 주세요.",
                 "게임 실행 통신 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -1046,7 +1046,7 @@ public partial class Form1 : MaterialForm {
                 OpenUrl(helpUrl);
             } catch(Exception browserException) {
                 Logger.Log("게임 실행 통신 오류 도움말 열기 실패", browserException);
-                MessageBox.Show(this,
+                CenteredMessageBox.Show(this,
                     "해결방법 안내 웹사이트를 열지 못했습니다.\n아래 주소를 브라우저에서 직접 열어주세요.\n\n" + helpUrl,
                     "도움말 열기 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
@@ -1059,7 +1059,7 @@ public partial class Form1 : MaterialForm {
     }
 
     private void OpenGersangStarterInstallDialog() {
-        if(MessageBox.Show("GersangGameStarter가 설치되어 있지 않습니다.\n다운로드 받으시겠습니까? (거상 공식 다운로드 링크입니다)", "게임 실행 실패", MessageBoxButtons.YesNo, MessageBoxIcon.Error) == DialogResult.Yes) {
+        if(CenteredMessageBox.Show(this, "GersangGameStarter가 설치되어 있지 않습니다.\n다운로드 받으시겠습니까? (거상 공식 다운로드 링크입니다)", "게임 실행 실패", MessageBoxButtons.YesNo, MessageBoxIcon.Error) == DialogResult.Yes) {
             try {
                 Process.Start(new ProcessStartInfo(url_installStarter) { UseShellExecute = true });
             } catch(Exception ex2) {
@@ -1067,7 +1067,7 @@ public partial class Form1 : MaterialForm {
                 Trace.WriteLine(ex2.StackTrace);
             }
         } else {
-            MessageBox.Show("거상 홈페이지 -> 자료실 -> 클라이언트 -> GersangGameStarter 수동 설치\n위 경로에서 거상 실행기를 다운로드 받으셔야 게임 실행이 가능합니다.", "게임 실행 실패", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            CenteredMessageBox.Show(this, "거상 홈페이지 -> 자료실 -> 클라이언트 -> GersangGameStarter 수동 설치\n위 경로에서 거상 실행기를 다운로드 받으셔야 게임 실행이 가능합니다.", "게임 실행 실패", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 

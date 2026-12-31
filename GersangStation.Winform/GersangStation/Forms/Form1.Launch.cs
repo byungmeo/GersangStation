@@ -67,13 +67,13 @@ public partial class Form1 {
             GameLaunchFailure.LaunchInProgress => "이미 게임 실행을 시도하고 있습니다. 잠시만 기다려주세요.",
             _ => null
         };
-        if (message != null) MessageBox.Show(this, message, "게임 실행 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (message != null) CenteredMessageBox.Show(this, message, "게임 실행 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return false;
     }
 
     private bool ValidateInstallation(Server server, int slot, string path) {
         if (string.IsNullOrWhiteSpace(path)) {
-            if (MessageBox.Show(this, "클라이언트 경로가 지정되어 있지 않습니다.\n설정 창으로 이동하시겠습니까?",
+            if (CenteredMessageBox.Show(this, "클라이언트 경로가 지정되어 있지 않습니다.\n설정 창으로 이동하시겠습니까?",
                 "경로 미지정", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK)
                 OpenClientSettingDialog();
             return false;
@@ -101,14 +101,14 @@ public partial class Form1 {
                 $"https://akgersang.xdn.kinxcdn.com/Gersang/Patch/{folder}/Client_Patch_File/Online/vsn.dat.gsz", token);
         } catch (Exception ex) when (!token.IsCancellationRequested) {
             Logger.Log($"Latest version check failed: {ex.GetType().Name}");
-            return MessageBox.Show(this, "최신 게임 버전을 확인하지 못했습니다. 실행을 계속하시겠습니까?",
+            return CenteredMessageBox.Show(this, "최신 게임 버전을 확인하지 못했습니다. 실행을 계속하시겠습니까?",
                 "게임 버전 확인 실패", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
         }
         token.ThrowIfCancellationRequested();
         if (!GameLaunchValidator.RequiresPatch(current, latest)) return true;
 
         if (bool.Parse(ConfigManager.GetConfig("is_auto_update")) ||
-            MessageBox.Show(this, $"거상 패치가 필요합니다. (v{current} → v{latest})\n패치 화면을 여시겠습니까?",
+            CenteredMessageBox.Show(this, $"거상 패치가 필요합니다. (v{current} → v{latest})\n패치 화면을 여시겠습니까?",
                 "거상 패치", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) {
             BeginInvoke(() => Form_Patcher.Open(this, server, latest));
         }

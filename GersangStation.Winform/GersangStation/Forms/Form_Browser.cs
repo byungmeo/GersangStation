@@ -111,7 +111,7 @@ public partial class Form_Browser : Form {
 
         Action<string, Label> save = (key, label) => {
             if (textBox_title.Text == "") {
-                MessageBox.Show("제목을 입력해주세요.");
+                CenteredMessageBox.Show(form_saveShortcut, "제목을 입력해주세요.");
             } else {
                 label.Tag = textBox_title.Text;
                 string link = addressBar.Text;
