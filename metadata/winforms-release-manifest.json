@@ -2,21 +2,21 @@
   "schema_version": 1,
   "product": "winforms",
   "channel": "stable",
-  "generated_at": "2026-11-03T15:07:44Z",
+  "generated_at": "2026-12-31T17:29:07Z",
   "release": {
-    "version": "1.7.3",
-    "tag": "winforms-v1.7.3",
-    "compatibility_tag": "1.7.3",
-    "published_at": "2026-11-03T15:04:34Z",
+    "version": "1.8.1",
+    "tag": "winforms-v1.8.1",
+    "compatibility_tag": "1.8.1",
+    "published_at": "2026-12-31T17:24:37Z",
     "is_mandatory": false,
-    "title": "거상스테이션 1.7.3 출시 안내",
-    "message": "시작 프로그램 등록 기능 추가 및 버그 수정",
-    "notes_url": "https://github.com/byungmeo/GersangStation/releases/tag/winforms-v1.7.3",
+    "title": "거상스테이션 1.8.1 출시 안내",
+    "message": "새해 기념 업데이트",
+    "notes_url": "https://github.com/byungmeo/GersangStation/releases/tag/winforms-v1.8.1",
     "download": {
-      "asset_name": "GersangStation_mini_v.1.7.3.zip",
-      "url": "https://github.com/byungmeo/GersangStation/releases/download/winforms-v1.7.3/GersangStation_mini_v.1.7.3.zip",
-      "sha256": "c2f38f2ee26a93757800c53de83369aca8da78e1440e4f1fcc5b53028a173197",
-      "size": 25817164
+      "asset_name": "GersangStation_mini_v1.8.1.zip",
+      "url": "https://github.com/byungmeo/GersangStation/releases/download/winforms-v1.8.1/GersangStation_mini_v1.8.1.zip",
+      "sha256": "301570921858d5c14441d73214fea8f92de7172a4dc7a4e35710d73bb7be48a8",
+      "size": 25990898
     }
   }
 }
