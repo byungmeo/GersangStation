@@ -23,22 +23,42 @@ public partial class Form1 : MaterialForm {
         public bool SponsorsLoaded { get; set; }
     }
 
-    private const int WM_ACTIVATEAPP = 0x001C;
     private const string github_owner = "byungmeo";
     private const string github_repo = "GersangStation";
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLongW(nint hwnd, int index);
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLongW(nint hwnd, int index, int value);
+
+    protected override void OnShown(EventArgs e) {
+        base.OnShown(e);
+        // MaterialSkin은 왼쪽 메뉴와 배경을 별도 창으로 띄운다.
+        // 최소화 시 두 창이 메인 창 대신 활성화되면 작업 표시줄의 첫 클릭이 복원에 쓰이지 않는다.
+        foreach (Form overlay in OwnedForms) {
+            foreach (Form drawer in overlay.OwnedForms.OfType<MaterialDrawerForm>()) {
+                PreventActivation(overlay);
+                PreventActivation(drawer);
+                if (ActiveForm == drawer || ActiveForm == overlay) Activate();
+            }
+        }
+    }
+
+    private static void PreventActivation(Form window) {
+        const int GWL_EXSTYLE = -20, WS_EX_NOACTIVATE = 0x08000000;
+        SetWindowLongW(window.Handle, GWL_EXSTYLE, GetWindowLongW(window.Handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
+    }
+
     protected override void WndProc(ref Message m) {
         if(m.Msg == Program.WM_SHOW_GERSANGSTATION) {
-            RestoreFromExternalLaunch();
+            RestoreMainWindow();
             return;
         }
 
         base.WndProc(ref m);
-        if(WindowState == FormWindowState.Minimized && m.Msg == WM_ACTIVATEAPP && m.WParam == IntPtr.Zero) {
-            BringToFront();
-        }
     }
 
-    private void RestoreFromExternalLaunch() {
+    private void RestoreMainWindow() {
         this.Show();
         this.WindowState = FormWindowState.Normal;
         this.Activate();
@@ -146,14 +166,10 @@ public partial class Form1 : MaterialForm {
             notifyIcon1.Visible = false;
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr findname);
     private void Form1_Resize(object sender, EventArgs e) {
         Trace.WriteLine("Form Resize! : " + this.WindowState);
         if(this.WindowState == FormWindowState.Normal) {
             notifyIcon1.Visible = false;
-            this.Show();
-            SetForegroundWindow(this.Handle);
         } else if(this.WindowState == FormWindowState.Maximized) {
             this.WindowState = FormWindowState.Normal;
         }
@@ -838,7 +854,7 @@ public partial class Form1 : MaterialForm {
     }
 
     private void notifyIcon1_DoubleClick(object sender, EventArgs e) {
-        this.Show();
+        RestoreMainWindow();
     }
 
     private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e) {
@@ -853,7 +869,7 @@ public partial class Form1 : MaterialForm {
         ToolStripItem item = e.ClickedItem;
         if(item.Equals(toolStripMenuItem_open)) {
             notifyIcon1.Visible = false;
-            this.Show();
+            RestoreMainWindow();
         } else if(item.Equals(toolStripMenuItem_exit)) {
             System.Windows.Forms.Application.Exit();
         }
