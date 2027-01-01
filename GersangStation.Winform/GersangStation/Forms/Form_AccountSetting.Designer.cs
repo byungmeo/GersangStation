@@ -30,6 +30,8 @@
             materialButton_addAccount = new MaterialSkin.Controls.MaterialButton();
             materialButton_removeAccount = new MaterialSkin.Controls.MaterialButton();
             materialButton_changeAccount = new MaterialSkin.Controls.MaterialButton();
+            moveUp = new Button();
+            moveDown = new Button();
             SuspendLayout();
             // 
             // materialListBox1
@@ -43,13 +45,14 @@
             materialListBox1.Name = "materialListBox1";
             materialListBox1.SelectedIndex = -1;
             materialListBox1.SelectedItem = null;
-            materialListBox1.Size = new Size(248, 160);
+            materialListBox1.Size = new Size(248, 240);
             materialListBox1.TabIndex = 44;
             materialListBox1.TabStop = false;
+            materialListBox1.SelectedIndexChanged += (_, _) => UpdateMoveButtons();
             // 
             // linkLabel1
             // 
-            linkLabel1.Location = new Point(59, 344);
+            linkLabel1.Location = new Point(59, 424);
             linkLabel1.Name = "linkLabel1";
             linkLabel1.Size = new Size(213, 23);
             linkLabel1.TabIndex = 107;
@@ -75,7 +78,7 @@
             materialLabel2.Depth = 0;
             materialLabel2.Font = new Font("Noto Sans KR", 14F, FontStyle.Regular, GraphicsUnit.Pixel);
             materialLabel2.HighEmphasis = true;
-            materialLabel2.Location = new Point(53, 273);
+            materialLabel2.Location = new Point(53, 353);
             materialLabel2.MouseState = MaterialSkin.MouseState.HOVER;
             materialLabel2.Name = "materialLabel2";
             materialLabel2.Size = new Size(228, 61);
@@ -144,16 +147,34 @@
             materialButton_changeAccount.UseVisualStyleBackColor = true;
             materialButton_changeAccount.Click += materialButton_addAccount_Click;
             // 
+            // moveUp
+            moveUp.Name = "moveUp";
+            moveUp.AccessibleName = "선택한 계정 위로 이동";
+            moveUp.Location = new Point(281, 257);
+            moveUp.Size = new Size(36, 36);
+            moveUp.Text = "▲";
+            moveUp.TabIndex = 113;
+            moveUp.Click += MoveAccount_Click;
+            // moveDown
+            moveDown.Name = "moveDown";
+            moveDown.AccessibleName = "선택한 계정 아래로 이동";
+            moveDown.Location = new Point(281, 305);
+            moveDown.Size = new Size(36, 36);
+            moveDown.Text = "▼";
+            moveDown.TabIndex = 114;
+            moveDown.Click += MoveAccount_Click;
             // Form_AccountSetting
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(334, 379);
+            ClientSize = new Size(334, 459);
             Controls.Add(materialButton_changeAccount);
             Controls.Add(materialButton_removeAccount);
             Controls.Add(materialButton_addAccount);
             Controls.Add(materialLabel2);
             Controls.Add(materialLabel1);
+            Controls.Add(moveUp);
+            Controls.Add(moveDown);
             Controls.Add(linkLabel1);
             Controls.Add(materialListBox1);
             MaximizeBox = false;
@@ -162,7 +183,7 @@
             ShowInTaskbar = false;
             Sizable = false;
             StartPosition = FormStartPosition.CenterParent;
-            Text = "계정 추가 및 삭제";
+            Text = "계정 설정";
             Load += Form_AccountSetting_Load;
             ResumeLayout(false);
             PerformLayout();
@@ -170,6 +191,8 @@
 
         #endregion
         private MaterialSkin.Controls.MaterialListBox materialListBox1;
+        private Button moveUp;
+        private Button moveDown;
         private LinkLabel linkLabel1;
         private MaterialSkin.Controls.MaterialLabel materialLabel1;
         private MaterialSkin.Controls.MaterialLabel materialLabel2;

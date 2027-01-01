@@ -22,7 +22,7 @@ public partial class Form1 {
         var combo = slot == 1 ? materialComboBox_account_1 : slot == 2 ? materialComboBox_account_2 : materialComboBox_account_3;
         int index = combo.SelectedIndex - 1;
         if (index < 0) return (null, null);
-        if (index < accountIds.Length) return (accountIds[index], null);
+        if (index < accountStore.Items.Count) return (accountStore.Items[index].Id, null);
         return (socialMembers.GetValueOrDefault(combo.Text), combo.Text);
     }
 
@@ -52,7 +52,7 @@ public partial class Form1 {
         var result = await GameLaunchValidator.ValidateAsync(
             manualPaths: true, () => Task.FromResult(ValidateInstallation(server, slot, path)),
             provider != null || !string.IsNullOrWhiteSpace(id),
-            () => provider != null || !string.IsNullOrWhiteSpace(EncryptionSupporter.Unprotect(ConfigManager.GetConfig(id!))),
+            () => provider != null || !string.IsNullOrWhiteSpace(ConfigManager.GetPassword(id!)),
             () => CheckPatchAsync(server, path, token),
             () => Task.Run(() => GameLaunchValidator.InspectProcesses(path).Block, token),
             () => gameMonitor!.CheckLaunch(slot, id), token);

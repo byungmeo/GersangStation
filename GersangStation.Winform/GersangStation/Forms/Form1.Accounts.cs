@@ -12,7 +12,7 @@ public partial class Form1 {
     private Form_Browser? browserWindow;
     private readonly CancellationTokenSource browserLifetime = new();
     private readonly Dictionary<string, string> socialMembers = [];
-    private string[] accountIds = [];
+    private AccountStore accountStore = AccountStore.Empty();
     private bool loadingAccounts;
     private bool accountBusy;
     private const string Unverified = "요청한 계정의 로그인 상태를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.";
@@ -33,15 +33,18 @@ public partial class Form1 {
         browserLifetime.Dispose();
     }
 
-    private void RefreshAccountIds(SavedAccount[] accounts) {
-        var ids = accounts.Select(account => account.Id).ToArray();
-        foreach (string removed in accountIds.Except(ids, StringComparer.OrdinalIgnoreCase))
+    private void RefreshAccounts() {
+        var previous = accountStore;
+        accountStore = ConfigManager.GetAccounts();
+        var ids = accountStore.Items.Select(account => account.Id);
+        foreach (string removed in previous.Items.Select(account => account.Id).Except(ids, StringComparer.OrdinalIgnoreCase))
             accountBrowser?.Sessions.Forget(removed);
-        accountIds = ids;
     }
 
     private void SetWebActionsEnabled(bool enabled) {
         foreach (Control control in new Control[] {
+            button_start_1, button_start_2, button_start_3,
+            button_browser_1, button_browser_2, button_browser_3,
             materialComboBox_account_1, materialComboBox_account_2, materialComboBox_account_3,
             radio_preset_1, radio_preset_2, radio_preset_3, radio_preset_4, comboBox_selectServer,
             materialButton_shortcut_1, materialButton_shortcut_2, materialButton_shortcut_3, materialButton_shortcut_4
@@ -256,7 +259,7 @@ public partial class Form1 {
                 login.BeginInteractiveLogin(id == null);
                 await core.ExecuteScriptAsync($"document.getElementById('{button}').click()");
             } else {
-                string password = EncryptionSupporter.Unprotect(ConfigManager.GetConfig(id!));
+                string password = ConfigManager.GetPassword(id!);
                 if (string.IsNullOrWhiteSpace(password)) throw new InvalidOperationException("비밀번호를 다시 설정해주세요.");
                 await login.SubmitCredentialsAsync(password, core.ExecuteScriptAsync, () => browser.EnsureDocument(doc, token));
             }

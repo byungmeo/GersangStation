@@ -2,19 +2,14 @@
 using GersangStation.Shared.MouseConfinement;
 using IWshRuntimeLibrary;
 using System.Configuration;
-using System.Text;
 
 namespace GersangStation.Modules;
 internal static partial class ConfigManager {
     private static readonly Lock WriteLock = new();
 
-    private static readonly Dictionary<string, string> Defaults = new(StringComparer.OrdinalIgnoreCase) {
+    // config_version과 accounts는 신규 생성 및 마이그레이션 단계에서만 초기화합니다.
+    private static readonly Dictionary<string, string> GeneralDefaults = new(StringComparer.OrdinalIgnoreCase) {
             { "current_preset", "1" },
-            { "account_list", "" },
-            { "current_comboBox_index_preset_1", "0;0;0" },
-            { "current_comboBox_index_preset_2", "0;0;0" },
-            { "current_comboBox_index_preset_3", "0;0;0" },
-            { "current_comboBox_index_preset_4", "0;0;0" },
             { "current_server", "0" },
             { "client_path_1", "" },
             { "client_path_2", "" },
@@ -49,8 +44,6 @@ internal static partial class ConfigManager {
             { "use_symbolic", "True" }
         };
 
-    private static bool IsReservedKey(string key) => Defaults.ContainsKey(key);
-
     public static void Validation() {
         if(false == ExistsConfigFile()) {
             string msg = "바탕화면에 바로가기를 생성하시겠습니까?";
@@ -70,7 +63,7 @@ internal static partial class ConfigManager {
                     Link.Save();
                 } catch(Exception ex) {
                     CenteredMessageBox.Show(Form.ActiveForm, "바로가기 생성 도중 오류가 발생하였습니다.\n" + ex.Message, "오류 발생", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    CreateConfigFile();
+                    InitializeSettings();
                     return;
                 }
             }
@@ -86,44 +79,13 @@ internal static partial class ConfigManager {
                     string destPath = Application.StartupPath + "\\GersangStation.dll.config";
                     System.IO.File.Copy(fileFullPath, destPath, true);
                     ConfigurationManager.RefreshSection("appSettings");
-                    CheckKey();
+                    InitializeSettings();
                     return;
                 }
             }
-            CreateConfigFile();
+            InitializeSettings();
         }
-        else CheckKey();
-    }
-
-    private static void CheckKey() {
-        if (Defaults.All(pair => ConfigurationManager.AppSettings[pair.Key] is { } value &&
-            (value != "" || pair.Value == ""))) return;
-
-        UpdateSettings(settings => {
-            foreach (var (key, value) in Defaults) {
-                if (settings[key] == null) settings.Add(key, value);
-                else if (value != "" && settings[key].Value == "") settings[key].Value = value;
-            }
-        });
-    }
-
-    private static void CreateConfigFile() {
-        StringBuilder sb = new StringBuilder();
-        sb.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\" ?>");
-        sb.AppendLine("<configuration>");
-        sb.AppendLine("<appSettings>");
-
-        foreach(var item in Defaults) AddKey(sb, item.Key, item.Value);
-
-        sb.AppendLine("</appSettings>");
-        sb.AppendLine("</configuration>");
-
-        System.IO.File.WriteAllText(Application.StartupPath + @"\GersangStation.dll.config", sb.ToString());
-        ConfigurationManager.RefreshSection("appSettings");
-    }
-
-    private static void AddKey(StringBuilder sb, string key, string value) {
-        sb.AppendLine(@"<add key=""" + key + @""" value=""" + value + @""" />");
+        else InitializeSettings();
     }
 
     private static bool ExistsConfigFile() {

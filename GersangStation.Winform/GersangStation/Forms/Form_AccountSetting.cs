@@ -123,7 +123,7 @@ public partial class Form_AccountSetting : MaterialForm {
         string? originalPassword = null;
         if (original != null) {
             try {
-                originalPassword = EncryptionSupporter.Unprotect(ConfigManager.GetConfig(original.Id));
+                originalPassword = EncryptionSupporter.Unprotect(original.Password);
             } catch (CryptographicException) {
                 CenteredMessageBox.Show(this, "저장된 비밀번호를 복호화할 수 없습니다.", "계정 수정");
                 return;
@@ -156,7 +156,7 @@ public partial class Form_AccountSetting : MaterialForm {
         if (ModalOverlay.ShowDialog(this, dialog_addAccount) == DialogResult.OK) LoadListBox();
     }
 
-    private SavedAccount[] accounts = [];
+    private List<SavedAccount> accounts = [];
     private SavedAccount? SelectedAccount => accounts.ElementAtOrDefault(materialListBox1.SelectedIndex);
 
     private void materialButton_removeAccount_Click(object sender, EventArgs e) {
@@ -180,10 +180,32 @@ public partial class Form_AccountSetting : MaterialForm {
         return false;
     }
 
-    private void LoadListBox() {
-        accounts = ConfigManager.GetAccounts();
+    private void MoveAccount_Click(object sender, EventArgs e) {
+        if (SelectedAccount is not { } account) return;
+        int offset = sender == moveUp ? -1 : 1;
+        if (TrySave(this, () => ConfigManager.MoveAccount(account, offset))) LoadListBox(account.Key);
+    }
+
+    private void UpdateMoveButtons() {
+        int index = materialListBox1.SelectedIndex;
+        moveUp.Enabled = index > 0;
+        moveDown.Enabled = index >= 0 && index < accounts.Count - 1;
+    }
+
+    private void LoadListBox(Guid? select = null) {
+        accounts = ConfigManager.GetAccounts().Items;
         materialListBox1.Clear();
         foreach (var account in accounts) materialListBox1.AddItem(account.ToString());
+        if (select != null) {
+            int index = accounts.FindIndex(a => a.Key == select);
+            materialListBox1.SelectedIndex = index;
+            var scroll = materialListBox1.Controls.OfType<MaterialScrollBar>().FirstOrDefault();
+            if (scroll != null && scroll.Visible && index >= 0) {
+                int bottom = (index + 1) * scroll.Maximum / accounts.Count;
+                scroll.Value = Math.Max(0, bottom - materialListBox1.Height);
+            }
+        }
+        UpdateMoveButtons();
     }
 
     private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e) {

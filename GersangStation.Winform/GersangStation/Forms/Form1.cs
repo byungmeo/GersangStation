@@ -127,6 +127,15 @@ public partial class Form1 : MaterialForm {
 
     private async void Form1_Load(object sender, EventArgs e) {
         Logger.Log("Form1_Load start");
+        try {
+            ConfigManager.Validation();
+        } catch (Exception ex) {
+            string reason = ex is InvalidDataException ? ex.Message : "설정 파일과 쓰기 권한을 확인해주세요.";
+            CenteredMessageBox.Show(this, reason + "\n설정을 불러올 수 없어 프로그램을 종료합니다.", "설정 오류",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            System.Windows.Forms.Application.Exit();
+            return;
+        }
         webView_main = new WebView2() {
             Visible = true,
             Dock = DockStyle.Fill,
@@ -208,7 +217,6 @@ public partial class Form1 : MaterialForm {
     #region Component Initialize
 
     private async void LoadComponent() {
-        ConfigManager.Validation();
         comboBox_selectServer.SelectedIndex = int.Parse(ConfigManager.GetConfig("current_server"));
         LoadRadioButton();
         LoadAccountComboBox();
@@ -266,14 +274,13 @@ public partial class Form1 : MaterialForm {
         materialComboBox_account_2.Items.Clear();
         materialComboBox_account_3.Items.Clear();
 
-        var accounts = ConfigManager.GetAccounts();
-        RefreshAccountIds(accounts);
+        RefreshAccounts();
 
         materialComboBox_account_1.Items.Add("계정 미선택");
         materialComboBox_account_2.Items.Add("계정 미선택");
         materialComboBox_account_3.Items.Add("계정 미선택");
 
-        foreach (var account in accounts) {
+        foreach (var account in accountStore.Items) {
             materialComboBox_account_1.Items.Add(account.DisplayName);
             materialComboBox_account_2.Items.Add(account.DisplayName);
             materialComboBox_account_3.Items.Add(account.DisplayName);
@@ -290,7 +297,7 @@ public partial class Form1 : MaterialForm {
         materialComboBox_account_3.Items.Add("SNS_구글");
 
         byte current_preset = Byte.Parse(ConfigManager.GetConfig("current_preset"));
-        int[] index = ConfigManager.GetPreset(current_preset, accounts.Length) ?? [0, 0, 0];
+        int[] index = accountStore.Presets[current_preset - 1].Select(accountStore.IndexOf).ToArray();
         materialComboBox_account_1.SelectedIndex = index[0];
         materialComboBox_account_2.SelectedIndex = index[1];
         materialComboBox_account_3.SelectedIndex = index[2];
@@ -811,22 +818,14 @@ public partial class Form1 : MaterialForm {
         if (comboBox.SelectedIndex < 0) return;
 
         byte current_preset = Byte.Parse(ConfigManager.GetConfig("current_preset"));
-        var temp = ConfigManager.GetPreset(current_preset, accountIds.Length);
-        if (temp == null) {
+        int slot = comboBox == materialComboBox_account_1 ? 0 : comboBox == materialComboBox_account_2 ? 1 : 2;
+        try {
+            ConfigManager.SetPresetSlot(current_preset, slot, accountStore.SelectionAt(comboBox.SelectedIndex));
+        } catch (Exception ex) when (ex is InvalidDataException or System.Configuration.ConfigurationErrorsException
+            or IOException or UnauthorizedAccessException) {
             LoadAccountComboBox();
-            CenteredMessageBox.Show(this, $"프리셋 {current_preset}의 계정 선택 정보가 올바르지 않아 변경할 수 없습니다.", "계정 설정");
-            return;
+            CenteredMessageBox.Show(this, "프리셋을 저장할 수 없습니다. 설정 파일을 확인해주세요.", "계정 설정");
         }
-
-        if(comboBox.Equals(materialComboBox_account_1)) {
-            temp[0] = comboBox.SelectedIndex;
-        } else if(comboBox.Equals(materialComboBox_account_2)) {
-            temp[1] = comboBox.SelectedIndex;
-        } else {
-            temp[2] = comboBox.SelectedIndex;
-        }
-
-        ConfigManager.SetConfig("current_comboBox_index_preset_" + current_preset, string.Join(';', temp));
     }
 
     private void materialButton_debugging_Click(object sender, EventArgs e) {
