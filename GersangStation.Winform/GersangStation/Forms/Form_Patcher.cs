@@ -172,7 +172,7 @@ public partial class Form_Patcher : MaterialForm {
 
     public void StartPatch(int equal) {
         // ProgressChanged(this, new ProgressChangedEventArgs(currProgress, $"클라이언트의 파일을 읽어오는 중 입니다.  ({currCount} / {tasks.Count})")
-        Logger.Log("패치 시작");
+        Logger.Info(LogArea.Patch, "패치 시작");
         DirectoryInfo directory_patch = new DirectoryInfo(Application.StartupPath + @"\patch");
         if(!directory_patch.Exists) { directory_patch.Create(); }
 
@@ -184,33 +184,33 @@ public partial class Form_Patcher : MaterialForm {
 
         Dictionary<string, string> list_patchFile; //key값으로 다운로드주소, value값으로 경로및파일명 저장
 
-        Logger.Log("패치 정보 파일 목록 추출 및 병합 시작");
+        Logger.Info(LogArea.Patch, "패치 정보 파일 목록 추출 및 병합 시작");
         ProgressChanged(this, new ProgressChangedEventArgs(0, "패치 파일 목록 추출 중..."));
         list_patchFile = GetPatchFileList(equal, directory_info, directory_file);
 
-        Logger.Log("패치 파일 다운로드 시작");
+        Logger.Info(LogArea.Patch, "패치 파일 다운로드 시작");
         ProgressChanged(this, new ProgressChangedEventArgs(10, $"다운로드 중... (파일 개수 : {list_patchFile.Count})"));
         bool isSuccess = DownloadAll(list_patchFile);
         if(!isSuccess) {
-            Logger.Log("패치 파일 다운로드 실패로 인한 패치 종료");
+            Logger.Error(LogArea.Patch, "패치 파일 다운로드 실패로 패치 종료");
             patchSucceeded = false;
             patchFailureMessage = "패치 파일 다운로드에 실패하였습니다.\n문의 또는 로그를 확인 바랍니다.";
             ProgressChanged(this, new ProgressChangedEventArgs(100, $"패치 실패"));
             return; // 다운로드 실패 시 패치 적용하지 않음.
         }
 
-        Logger.Log("압축 해제 및 패치 파일 적용 시작");
+        Logger.Info(LogArea.Patch, "압축 해제 및 패치 파일 적용 시작");
         ProgressChanged(this, new ProgressChangedEventArgs(60, $"압축 해제 중..."));
         ExtractAll(directory_file.FullName, materialCheckbox_apply.Checked);
 
         //다클라 패치 적용
         bool useSymbolic = bool.Parse(ConfigManager.GetConfig("use_symbolic"));
         if(materialCheckbox_apply.Checked && useSymbolic) {
-            Logger.Log("다클라 패치 시작");
+            Logger.Info(LogArea.Patch, "다클라 패치 시작");
             ProgressChanged(this, new ProgressChangedEventArgs(80, $"다클라 패치 적용 중..."));
             bool created = ClientCreator.CreateClient(this, path_main, path_client_2, path_client_3, server);
             if(!created) {
-                Logger.Log("다클라 패치 적용 실패");
+                Logger.Error(LogArea.Patch, "다클라 패치 적용 실패");
                 patchSucceeded = false;
                 patchFailureMessage = "메인 클라이언트 패치는 완료되었지만 다클라 재구성에 실패했습니다.";
                 ProgressChanged(this, new ProgressChangedEventArgs(100, $"다클라 재구성 실패"));
@@ -220,16 +220,16 @@ public partial class Form_Patcher : MaterialForm {
 
         //패치 후 파일 삭제
         if(materialCheckbox_delete.Checked) {
-            Logger.Log("패치 파일 삭제 시작");
+            Logger.Info(LogArea.Patch, "패치 파일 삭제 시작");
             ProgressChanged(this, new ProgressChangedEventArgs(90, $"패치 후 파일 삭제 중..."));
             try {
                 directory_file.Delete(true);
             } catch(Exception ex) {
-                Logger.Log("패치 파일 폴더 삭제 실패", ex);
+                Logger.Warn(LogArea.Patch, "패치 파일 폴더 삭제 실패", ex);
             }
         }
 
-        Logger.Log("패치 종료");
+        Logger.Info(LogArea.Patch, "패치 종료");
         ProgressChanged(this, new ProgressChangedEventArgs(100, $"패치 완료!"));
     }
 
@@ -249,7 +249,7 @@ public partial class Form_Patcher : MaterialForm {
                     Trace.WriteLine(ex.Message);
                 }
             }
-            Logger.Log("모든 패치정보 파일 다운로드 성공"); ////////////////////////////////////////////////////////////////////////////////--
+            Logger.Info(LogArea.Patch, "모든 패치 정보 파일 다운로드 완료"); ////////////////////////////////////////////////////////////////////////////////--
 
             Dictionary<string, string> list_patchFile = new Dictionary<string, string>(); //key값으로 다운로드주소, value값으로 경로및파일명 저장
 
@@ -304,7 +304,7 @@ public partial class Form_Patcher : MaterialForm {
             try {
                 ZipFile.ExtractToDirectory(file, dest1, true);
             } catch(Exception ex) {
-                Logger.Log("압축 오류 발생 : " + file, ex);
+                Logger.Error(LogArea.Patch, $"패치 파일 압축 해제 실패 ({file})", ex);
             }
 
             bool useSymbolic = bool.Parse(ConfigManager.GetConfig("use_symbolic"));
@@ -316,7 +316,7 @@ public partial class Form_Patcher : MaterialForm {
                     try {
                         ZipFile.ExtractToDirectory(file, dest2, true);
                     } catch(Exception ex) {
-                        Logger.Log("압축 오류 발생 : " + file, ex);
+                        Logger.Error(LogArea.Patch, $"패치 파일 압축 해제 실패 ({file})", ex);
                     }
                 }
 
@@ -327,7 +327,7 @@ public partial class Form_Patcher : MaterialForm {
                     try {
                         ZipFile.ExtractToDirectory(file, dest3, true);
                     } catch(Exception ex) {
-                        Logger.Log("압축 오류 발생 : " + file, ex);
+                        Logger.Error(LogArea.Patch, $"패치 파일 압축 해제 실패 ({file})", ex);
                     }
                 }
             }
@@ -344,10 +344,10 @@ public partial class Form_Patcher : MaterialForm {
         // 아직도 모든 파일을 다운로드 하지 못한 경우
         if(list_retry.Count > 0) {
             foreach(var item in list_retry) {
-                Logger.Log("다운로드 실패한 파일 주소 : " + item.Key);
+                Logger.Warn(LogArea.Patch, $"다운로드 실패 주소 ({item.Key})");
             }
 
-            Logger.Log("다운로드 실패한 파일들만 재다운로드 시도");
+            Logger.Info(LogArea.Patch, "다운로드 실패 파일 재시도 시작");
 
             // NUM_RETRY 만큼 다운로드 재시도
             for(int i = 0; i < NUM_RETRY; i++) {
@@ -355,7 +355,7 @@ public partial class Form_Patcher : MaterialForm {
                     break;
                 }
 
-                Logger.Log(i + 1 + "번째 재다운로드 시도... 총 파일 수 : " + list_retry.Count + "개");
+                Logger.Info(LogArea.Patch, $"재다운로드 {i + 1}회 차 (총 {list_retry.Count}개)");
 
                 Parallel.ForEach(
                 list_retry,
@@ -365,18 +365,18 @@ public partial class Form_Patcher : MaterialForm {
 
             // 그럼에도 실패
             if(list_retry.Count > 0) {
-                Logger.Log($"{NUM_RETRY}번의 재다운로드 시도에도 불구하고 실패");
+                Logger.Error(LogArea.Patch, $"재다운로드 {NUM_RETRY}회 시도 후 실패");
                 foreach(var item in list_retry) {
-                    Logger.Log("최종 다운로드 실패한 파일 주소 : " + item.Key);
+                    Logger.Error(LogArea.Patch, $"최종 다운로드 실패 주소 ({item.Key})");
                 }
 
                 list_retry.Clear();
                 return false;
             } else {
-                Logger.Log("모든 파일을 성공적으로 다운로드 하였습니다.");
+                Logger.Info(LogArea.Patch, "모든 파일 다운로드 완료");
             }
         } else {
-            Logger.Log("모든 파일을 성공적으로 다운로드 하였습니다.");
+            Logger.Info(LogArea.Patch, "모든 파일 다운로드 완료");
         }
 
         list_retry.Clear();
@@ -399,7 +399,7 @@ public partial class Form_Patcher : MaterialForm {
                 client.DownloadFile(item.Key, item.Value);
                 Trace.WriteLine($"[다운로드 성공] {file_name}");
             } catch(WebException e) {
-                Logger.Log($"[다운로드 실패] {file_name}", e);
+                Logger.Warn(LogArea.Patch, $"파일 다운로드 실패 ({file_name})", e);
                 lock(listLock) {
                     list_retry.Add(item.Key, item.Value);
                 }
@@ -426,7 +426,7 @@ public partial class Form_Patcher : MaterialForm {
                     list_retry.Remove(item.Key);
                 }
             } catch(WebException e) {
-                Logger.Log($"[재다운로드 실패] {file_name}\n", e);
+                Logger.Warn(LogArea.Patch, $"파일 재다운로드 실패 ({file_name})", e);
             }
         }
     }

@@ -17,7 +17,7 @@ public partial class Form1 {
             try {
                 controller.SaveSettings(controller.Settings with { IsEnabled = toggle.Checked });
             } catch (Exception ex) {
-                Logger.Log("MouseConfinement.Toggle", ex);
+                Logger.Error(LogArea.MouseConfinement, "마우스 가두기 사용 여부 변경 실패", ex);
                 RefreshControls();
                 CenteredMessageBox.Show(this, "마우스 가두기 설정을 변경하지 못했습니다.", "설정 오류",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);

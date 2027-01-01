@@ -45,7 +45,7 @@ internal sealed class Form_WindowSwitchHotkey : MaterialForm {
                 if (controller.SaveHotkey(slot, hotkey) is string message) error.Text = message;
                 else DialogResult = DialogResult.OK;
             } catch (Exception ex) {
-                Logger.Log("WindowSwitch.SaveHotkey", ex);
+                Logger.Error(LogArea.WindowSwitch, "창 전환 단축키 저장 실패", ex);
                 error.Text = "창 전환 단축키를 저장하지 못했습니다.";
             }
         };

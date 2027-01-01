@@ -11,7 +11,7 @@ public partial class Form1 {
         try {
             controller = new WindowSwitchController(Handle, monitor);
         } catch (Exception ex) {
-            Logger.Log("WindowSwitch.Load", ex);
+            Logger.Error(LogArea.WindowSwitch, "창 전환 설정 불러오기 실패", ex);
             toggle.VisibleChanged += ShowLoadError;
             if (toggle.Visible) ShowLoadError(null, EventArgs.Empty);
             return;
@@ -34,7 +34,7 @@ public partial class Form1 {
             try {
                 controller.Save(controller.Options with { IsEnabled = toggle.Checked });
             } catch (Exception ex) {
-                Logger.Log("WindowSwitch.Toggle", ex);
+                Logger.Error(LogArea.WindowSwitch, "창 전환 사용 여부 변경 실패", ex);
                 RefreshControls();
                 CenteredMessageBox.Show(this, "창 전환 설정을 저장하지 못했습니다.", "설정 오류",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);

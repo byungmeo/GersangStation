@@ -96,7 +96,7 @@ internal sealed class WindowSwitchController : IDisposable, IProgress<WindowSwit
 
     private void OnDiagnostic(WindowSwitchDiagnostic diagnostic) {
         if (disposed) return;
-        Logger.Log("WindowSwitch." + diagnostic.Operation, diagnostic.Exception);
+        Logger.Error(LogArea.WindowSwitch, $"창 전환 작업 실패 ({diagnostic.Operation})", diagnostic.Exception);
         if (diagnostic.NotifyUser) Failed?.Invoke(diagnostic);
     }
 

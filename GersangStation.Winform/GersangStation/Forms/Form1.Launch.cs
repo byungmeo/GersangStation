@@ -49,13 +49,24 @@ public partial class Form1 {
 
     private async Task<bool> ValidateLaunchAsync(Server server, int slot, string path, string? id,
         string? provider, CancellationToken token) {
+        string stage = "BeforePatch";
+        HashSet<int> baseline = [];
+        async Task<GameLaunchBlock> InspectAsync() {
+            var result = await gameMonitor!.InspectAsync(server, slot, path, stage, token);
+            baseline = result.Baseline;
+            return result.Block;
+        }
+
         var result = await GameLaunchValidator.ValidateAsync(
             manualPaths: true, () => Task.FromResult(ValidateInstallation(server, slot, path)),
             provider != null || !string.IsNullOrWhiteSpace(id),
             () => provider != null || !string.IsNullOrWhiteSpace(ConfigManager.GetPassword(id!)),
-            () => CheckPatchAsync(server, path, token),
-            () => Task.Run(() => GameLaunchValidator.InspectProcesses(path).Block, token),
-            () => gameMonitor!.CheckLaunch(slot, id), token);
+            async () => {
+                bool ready = await CheckPatchAsync(server, path, token);
+                stage = "AfterPatch";
+                return ready;
+            },
+            InspectAsync, () => gameMonitor!.CheckLaunch(server, slot, id, baseline), token);
 
         if (result == GameLaunchFailure.None) return true;
         string? message = result switch {
@@ -100,7 +111,7 @@ public partial class Form1 {
             latest = await VersionChecker.GetLatestVersionAsync(
                 $"https://akgersang.xdn.kinxcdn.com/Gersang/Patch/{folder}/Client_Patch_File/Online/vsn.dat.gsz", token);
         } catch (Exception ex) when (!token.IsCancellationRequested) {
-            Logger.Log($"Latest version check failed: {ex.GetType().Name}");
+            Logger.Warn(LogArea.Patch, $"최신 게임 버전 확인 실패 ({ex.GetType().Name})");
             return CenteredMessageBox.Show(this, "최신 게임 버전을 확인하지 못했습니다. 실행을 계속하시겠습니까?",
                 "게임 버전 확인 실패", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
         }

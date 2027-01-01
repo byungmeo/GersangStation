@@ -51,12 +51,12 @@ internal sealed class MouseConfinementController : IDisposable {
     }
 
     private void OnDiagnostic(MouseConfinementDiagnostic diagnostic) {
-        Logger.Log("MouseConfinement." + diagnostic.Operation, diagnostic.Exception);
+        Logger.Error(LogArea.MouseConfinement, $"마우스 가두기 작업 실패 ({diagnostic.Operation})", diagnostic.Exception);
         if (!diagnostic.MonitoringStopped || disposed || engine.IsEnabled || !Settings.IsEnabled) return;
         Settings = Settings with { IsEnabled = false };
         engine.SetEnabled(false);
         try { ConfigManager.SetMouseConfinementSettings(Settings); }
-        catch (Exception ex) { Logger.Log("MouseConfinement.SaveDisabled", ex); }
+        catch (Exception ex) { Logger.Error(LogArea.MouseConfinement, "마우스 가두기 비활성화 설정 저장 실패", ex); }
         MonitoringStopped?.Invoke();
     }
 

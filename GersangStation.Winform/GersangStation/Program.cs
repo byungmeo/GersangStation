@@ -18,19 +18,19 @@ internal static class Program {
     [STAThread]
     static void Main() {
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-        Application.ThreadException += (_, e) => Logger.Log("Application.ThreadException", e.Exception);
+        Application.ThreadException += (_, e) => Logger.Error(LogArea.App, "UI 스레드에서 처리되지 않은 예외 발생", e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => {
             if(e.ExceptionObject is Exception ex) {
-                Logger.Log("AppDomain.CurrentDomain.UnhandledException", ex);
+                Logger.Error(LogArea.App, "처리되지 않은 예외 발생", ex);
             } else {
-                Logger.Log($"AppDomain.CurrentDomain.UnhandledException (non-exception): {e.ExceptionObject}");
+                Logger.Error(LogArea.App, $"예외 객체가 아닌 오류 발생 ({e.ExceptionObject})");
             }
         };
         TaskScheduler.UnobservedTaskException += (_, e) => {
-            Logger.Log("TaskScheduler.UnobservedTaskException", e.Exception);
+            Logger.Error(LogArea.App, "비동기 작업에서 처리되지 않은 예외 발생", e.Exception);
             e.SetObserved();
         };
-        Logger.Log("Program.Main start");
+        Logger.Info(LogArea.App, "프로그램 시작");
 
         Process current = Process.GetCurrentProcess();
         string currentProcessPath = current.MainModule?.FileName ?? Application.ExecutablePath;
@@ -58,7 +58,7 @@ internal static class Program {
 
         MiniUpdaterMaintenance.Start();
 
-        Logger.Log("Application.Run(new Form1())");
+        Logger.Info(LogArea.App, "메인 폼 실행");
         Application.Run(new Form1());
     }
 
@@ -71,7 +71,7 @@ internal static class Program {
             string? processPath = process.MainModule?.FileName;
             return string.Equals(processPath, currentProcessPath, StringComparison.OrdinalIgnoreCase);
         } catch(Exception ex) {
-            Logger.Log($"IsSameLegacyProcess skipped. pid={process.Id}, name={process.ProcessName}, message={ex.Message}");
+            Logger.Warn(LogArea.App, $"중복 실행 확인 중 프로세스 조회 실패 (PID={process.Id})", ex);
             return false;
         }
     }

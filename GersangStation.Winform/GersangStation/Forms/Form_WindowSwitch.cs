@@ -119,7 +119,7 @@ internal sealed class Form_WindowSwitch : MaterialForm {
         try {
             controller.Save(options with { Settings = settings });
         } catch (Exception ex) {
-            Logger.Log("WindowSwitch.Options", ex);
+            Logger.Error(LogArea.WindowSwitch, "창 전환 설정 변경 실패", ex);
             Restore();
             ShowError("창 전환 설정을 저장하지 못했습니다.");
             return;

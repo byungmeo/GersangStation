@@ -93,7 +93,7 @@ internal class PatchFileDownloader {
             try {
                 ZipFile.ExtractToDirectory(file, dest1, true);
             } catch(Exception ex) {
-                Logger.Log("압축 오류 발생 : " + file, ex);
+                Logger.Error(LogArea.Patch, $"패치 파일 압축 해제 실패 ({file})", ex);
             }
 
             bool useSymbolic = bool.Parse(ConfigManager.GetConfig("use_symbolic"));
@@ -105,7 +105,7 @@ internal class PatchFileDownloader {
                     try {
                         ZipFile.ExtractToDirectory(file, dest2, true);
                     } catch(Exception ex) {
-                        Logger.Log("압축 오류 발생 : " + file, ex);
+                        Logger.Error(LogArea.Patch, $"패치 파일 압축 해제 실패 ({file})", ex);
                     }
                 }
 
@@ -116,7 +116,7 @@ internal class PatchFileDownloader {
                     try {
                         ZipFile.ExtractToDirectory(file, dest3, true);
                     } catch(Exception ex) {
-                        Logger.Log("압축 오류 발생 : " + file, ex);
+                        Logger.Error(LogArea.Patch, $"패치 파일 압축 해제 실패 ({file})", ex);
                     }
                 }
             }

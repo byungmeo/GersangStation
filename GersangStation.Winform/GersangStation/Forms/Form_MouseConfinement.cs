@@ -110,7 +110,7 @@ internal sealed class Form_MouseConfinement : MaterialForm {
     private void Save(MouseConfinementSettings settings) {
         try { controller.SaveSettings(settings); }
         catch (Exception ex) {
-            Logger.Log("MouseConfinement.Save", ex);
+            Logger.Error(LogArea.MouseConfinement, "마우스 가두기 설정 저장 실패", ex);
             Restore();
             CenteredMessageBox.Show(this, "설정을 저장하지 못해 이전 값으로 되돌렸습니다.", "저장 오류",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);

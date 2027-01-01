@@ -26,6 +26,27 @@ public sealed partial class GameSessionManager<TServer> : IDisposable
         lock (_syncRoot) return CheckLaunchUnsafe(index, account);
     }
 
+    public readonly record struct SessionDiagnostic(TServer Server, int ClientIndex, GameClientState State,
+        int? GameProcessId, bool Detached);
+
+    public SessionDiagnostic[] CaptureSessions()
+    {
+        lock (_syncRoot)
+            return AllSessionsUnsafe().Select(s => new SessionDiagnostic(s.Slot.Server, s.Slot.ClientIndex,
+                s.State, s.GameProcessId, s.Detached)).ToArray();
+    }
+
+    // Capture the sessions that caused the rejection before the monitor can remove them.
+    public GameLaunchFailure CheckLaunch(int index, string? account, out SessionDiagnostic[] limitSessions)
+    {
+        lock (_syncRoot)
+        {
+            var failure = CheckLaunchUnsafe(index, account);
+            limitSessions = failure == GameLaunchFailure.SessionLimit ? CaptureSessions() : [];
+            return failure;
+        }
+    }
+
     private GameLaunchFailure CheckLaunchUnsafe(int index, string? account, LaunchSession? replacing = null)
     {
         if (index < 0 || index >= MaxConcurrentGames ||

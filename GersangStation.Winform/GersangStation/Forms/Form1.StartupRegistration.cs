@@ -41,7 +41,7 @@ public partial class Form1 {
             }
         } catch(Exception ex) {
             startupStateKnown = false;
-            Logger.Log($"시작 프로그램 {action} 실패", ex);
+            Logger.Error(LogArea.Startup, $"시작 프로그램 {action} 실패", ex);
             if(IsDisposed) return;
             materialButton_setting_startup.Text = "시작 프로그램 확인";
             if(showMessage) {

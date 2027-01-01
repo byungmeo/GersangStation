@@ -126,7 +126,7 @@ public partial class Form1 : MaterialForm {
     }
 
     private async void Form1_Load(object sender, EventArgs e) {
-        Logger.Log("Form1_Load start");
+        Logger.Info(LogArea.App, "메인 폼 초기화 시작");
         try {
             ConfigManager.Validation();
         } catch (Exception ex) {
@@ -144,7 +144,7 @@ public partial class Form1 : MaterialForm {
 
         var path = Path.Combine(Path.GetTempPath(), $"GersangStation");
         try {
-            Logger.Log($"WebView2 UserDataFolder {path}");
+            Logger.Debug(LogArea.WebView2, $"WebView2 사용자 데이터 폴더 ({path})");
             CoreWebView2EnvironmentOptions opt = new() {
                 //
             };
@@ -155,9 +155,9 @@ public partial class Form1 : MaterialForm {
             InitializeAccountBrowser(webView_main.CoreWebView2);
             SetWebActionsEnabled(true);
             LoadComponent();
-            Logger.Log("Form1_Load WebView2 initialization success");
+            Logger.Info(LogArea.WebView2, "WebView2 초기화 완료");
         } catch(WebView2RuntimeNotFoundException ex) {
-            Logger.Log("Form1_Load WebView2RuntimeNotFoundException", ex);
+            Logger.Error(LogArea.WebView2, "WebView2 런타임을 찾을 수 없음", ex);
             DialogResult dr = CenteredMessageBox.Show(this, "거상 스테이션 실행을 위해 WebView2 런타임 설치가 필요합니다.\n설치 하시겠습니까? (Microsoft 공식 다운로드 링크 접속)", "런타임 설치 필요", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if(dr == DialogResult.Yes) {
                 Process.Start(new ProcessStartInfo("https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true });
@@ -165,8 +165,7 @@ public partial class Form1 : MaterialForm {
             System.Windows.Forms.Application.Exit();
             return;
         } catch(Exception ex) {
-            Logger.Log($"Form1_Load exception. HResult=0x{ex.HResult:X8}, userDataFolder={path}, inner={ex.InnerException?.Message}", ex);
-            Logger.Log("Form1_Load 중 예외 발생", ex);
+            Logger.Error(LogArea.WebView2, $"WebView2 초기화 실패 (HRESULT=0x{ex.HResult:X8}, 폴더={path})", ex);
         }
     }
 
@@ -190,7 +189,7 @@ public partial class Form1 : MaterialForm {
 
         if(!e.IsSuccess) {
             if(e.InitializationException is DllNotFoundException) {
-                Logger.Log($"실행 파일 위치 : {System.Windows.Forms.Application.StartupPath}");
+                Logger.Debug(LogArea.App, $"실행 파일 위치 ({System.Windows.Forms.Application.StartupPath})");
                 DialogResult dr = CenteredMessageBox.Show(this, "실행 파일의 위치가 잘못되었습니다.\n확인 버튼을 누르면 열리는 홈페이지를 참고해주세요.", "잘못된 실행 파일 위치", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 if(dr == DialogResult.OK) {
                     Process.Start(new ProcessStartInfo("https://github.com/byungmeo/GersangStation/discussions/2") { UseShellExecute = true });
@@ -201,8 +200,8 @@ public partial class Form1 : MaterialForm {
                     Process.Start(new ProcessStartInfo("https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true });
                 }
             } else {
-                Logger.Log("WebView2 초기화 실패", e.InitializationException);
-                Logger.Log($"WebView2 버전 : {webView_main.CoreWebView2?.Environment.BrowserVersionString}");
+                Logger.Error(LogArea.WebView2, "WebView2 초기화 실패", e.InitializationException);
+                Logger.Debug(LogArea.WebView2, $"WebView2 버전 ({webView_main.CoreWebView2?.Environment.BrowserVersionString})");
                 DialogResult dr = CenteredMessageBox.Show(this, "WebView2 초기화 중 오류 발생하였습니다. 문의해주세요.\n" + e.InitializationException.Message, "WebView2 초기화 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 if(dr == DialogResult.OK) {
                     Process.Start(new ProcessStartInfo("https://github.com/byungmeo/GersangStation/discussions/3") { UseShellExecute = true });
@@ -236,7 +235,7 @@ public partial class Form1 : MaterialForm {
             try {
                 await LoadLegacyGitHubDataAsync(manifestLoadState);
             } catch(Exception ex) {
-                Logger.Log("GitHubClient 관련 에러 : ", ex);
+                Logger.Error(LogArea.Manifest, "GitHub 정보 조회 실패", ex);
             }
         }
 #endif
@@ -381,7 +380,7 @@ public partial class Form1 : MaterialForm {
                     state.ReleaseLoaded = ApplyManifestRelease(manifest.Release);
                 }
             } catch(Exception ex) {
-                Logger.Log("Release manifest 로딩 실패", ex);
+                Logger.Warn(LogArea.Manifest, "업데이트 정보 불러오기 실패, GitHub Releases로 재시도", ex);
             }
         }
 
@@ -394,7 +393,7 @@ public partial class Form1 : MaterialForm {
                     state.AnnouncementsLoaded = ApplyManifestAnnouncement(manifest.Announcement);
                 }
             } catch(Exception ex) {
-                Logger.Log("Announcement manifest 로딩 실패", ex);
+                Logger.Error(LogArea.Manifest, "공지사항 불러오기 실패", ex);
             }
         }
 
@@ -408,7 +407,7 @@ public partial class Form1 : MaterialForm {
                     state.SponsorsLoaded = ApplyManifestSponsors(manifest.Sponsors.Items);
                 }
             } catch(Exception ex) {
-                Logger.Log("Sponsors manifest 로딩 실패", ex);
+                Logger.Error(LogArea.Manifest, "후원자 목록 불러오기 실패", ex);
             }
         }
 
@@ -1020,7 +1019,7 @@ public partial class Form1 : MaterialForm {
         if(!CanUseGameLaunchSocket()) return;
 
         string param = (server == Server.Main) ? "main" : (server == Server.Test) ? "test" : "inak";
-        await GameMonitor.CheckPathAsync(client_path, token);
+        await gameMonitor!.CheckPathAsync(session, "BeforeStarter", token);
         await VerifyLaunchAccountAsync(accountId, token);
         token.ThrowIfCancellationRequested();
         var core = webView_main!.CoreWebView2;
@@ -1033,7 +1032,7 @@ public partial class Form1 : MaterialForm {
         await VerifyLaunchAccountAsync(accountId, token);
         accountBrowser.EnsureDocument(document, token);
         // Exclude games started while the external starter was getting ready.
-        var baseline = await GameMonitor.CheckPathAsync(client_path, token);
+        var baseline = await gameMonitor.CheckPathAsync(session, "AfterStarter", token);
         accountBrowser.EnsureDocument(document, token);
         var started = DateTimeOffset.Now;
         var dispatch = core.ExecuteScriptAsync($"socketStart('{param}')");
@@ -1051,7 +1050,7 @@ public partial class Form1 : MaterialForm {
             socket.Listen(1);
             return true;
         } catch(SocketException ex) when(ex.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied) {
-            Logger.Log("GameStart localhost:1818 주소 충돌", ex);
+            Logger.Error(LogArea.GameLaunch, "게임 실행 포트 충돌 (localhost:1818)", ex);
             const string helpUrl = "https://github.com/byungmeo/GersangStation/discussions/198";
             CenteredMessageBox.Show(this,
                 "게임 실행에 필요한 localhost:1818 주소를 사용할 수 없습니다.\n" +
@@ -1060,7 +1059,7 @@ public partial class Form1 : MaterialForm {
             try {
                 OpenUrl(helpUrl);
             } catch(Exception browserException) {
-                Logger.Log("게임 실행 통신 오류 도움말 열기 실패", browserException);
+                Logger.Error(LogArea.GameLaunch, "게임 실행 통신 오류 도움말 열기 실패", browserException);
                 CenteredMessageBox.Show(this,
                     "해결방법 안내 웹사이트를 열지 못했습니다.\n아래 주소를 브라우저에서 직접 열어주세요.\n\n" + helpUrl,
                     "도움말 열기 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1068,7 +1067,7 @@ public partial class Form1 : MaterialForm {
             return false;
         } catch(SocketException ex) {
             // 주소 충돌로 확인되지 않은 검사 오류는 기록하고 기존 스타터 실행을 유지합니다.
-            Logger.Log("GameStart localhost:1818 주소 확인 실패", ex);
+            Logger.Error(LogArea.GameLaunch, "게임 실행 포트 확인 실패 (localhost:1818)", ex);
             return true;
         }
     }

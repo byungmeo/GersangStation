@@ -71,7 +71,7 @@ internal sealed class GameWindowPlacementController : IDisposable {
             if (error is int code) throw new Win32Exception(code);
         } catch (OperationCanceledException) when (token.IsCancellationRequested) {
         } catch (Exception ex) {
-            Logger.Log($"GameWindowPlacement.MoveOnLaunch (slot {client.ClientIndex + 1}, PID {pid})", ex);
+            Logger.Error(LogArea.WindowPlacement, $"{client.ClientIndex + 1}클라 창 배치 실패 (PID={pid})", ex);
         }
 
         bool IsCurrentLaunch() {

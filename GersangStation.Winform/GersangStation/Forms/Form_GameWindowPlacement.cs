@@ -121,7 +121,7 @@ internal sealed class Form_GameWindowPlacement : MaterialForm {
     }
 
     private void ReportError(string operation, Exception ex) {
-        Logger.Log($"GameWindowPlacement.{operation}", ex);
+        Logger.Error(LogArea.WindowPlacement, $"창 배치 작업 실패 ({operation})", ex);
         ShowResult(ex switch {
             Win32Exception native => $"{native.Message} (Windows 오류 {native.NativeErrorCode})",
             InvalidOperationException => ex.Message,

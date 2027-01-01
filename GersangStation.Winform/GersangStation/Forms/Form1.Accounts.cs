@@ -98,7 +98,9 @@ public partial class Form1 {
         launchCancellation = cancellation;
         GameSession? session = null;
         pendingSlot = launch ? slot : 0;
-        Logger.Log($"Account request started (launch={launch})");
+        var area = launch ? LogArea.GameLaunch : LogArea.Login;
+        string action = launch ? "게임 실행" : "브라우저 로그인";
+        Logger.Info(area, $"{slot}클라 {action} 요청 ({server})");
         try {
             RefreshLaunchButtons();
             if (launch) {
@@ -110,7 +112,7 @@ public partial class Form1 {
             token.ThrowIfCancellationRequested();
             if (provider != null) socialMembers[provider] = member;
             if (launch) {
-                Logger.Log("Account verified for launch");
+                Logger.Info(LogArea.Login, $"게임 실행 계정 확인 완료 ({slot}클라)");
                 if (!gameMonitor!.BindAccount(session!, member)) throw new InvalidOperationException("이미 사용 중인 계정입니다.");
                 await GameStartAsync(session!, token);
             } else {
@@ -123,7 +125,7 @@ public partial class Form1 {
             // Canceled launches must not resume after a late WebView callback.
         } catch (Exception ex) {
             if (token.IsCancellationRequested) return;
-            Logger.Log($"Account action failed (launch={launch}): {ex.GetType().Name}, 0x{ex.HResult:X8}");
+            Logger.Error(area, $"{slot}클라 {action} 실패 ({ex.GetType().Name}, 0x{ex.HResult:X8})");
             string message = ex switch {
                 TimeoutException => "홈페이지 응답 시간이 초과되었습니다. 다시 시도해주세요.",
                 CryptographicException => "저장한 비밀번호를 읽을 수 없습니다. 계정 설정에서 다시 저장해주세요.",
@@ -138,7 +140,7 @@ public partial class Form1 {
             launchCancellation = null;
             accountBusy = false;
             RefreshLaunchButtons();
-            Logger.Log("Account request ended");
+            Logger.Info(area, $"{slot}클라 {action} 요청 종료");
         }
     }
 
@@ -178,7 +180,7 @@ public partial class Form1 {
         }
         void Loaded(ulong doc) {
             Uri? page = browser.Page;
-            Logger.Log($"Login document (stage={login.Stage}, main={GersangSite.IsGersangMainPage(page)}, otp={GersangSite.IsOtpPage(page)})");
+            Logger.Debug(LogArea.Login, $"로그인 문서 확인 (단계={login.Stage}, 메인={GersangSite.IsGersangMainPage(page)}, OTP={GersangSite.IsOtpPage(page)})");
             if (!GersangSite.IsGersangDomain(page)) return;
             if (GersangSite.IsPhoneVerificationPage(page))
                 flow.Failed("거상 홈페이지에서 휴대폰 본인 인증을 완료해주세요.");
@@ -192,7 +194,7 @@ public partial class Form1 {
         async Task<SiteSession> ObserveAsync(ulong doc, CancellationToken ct) {
             if (browser.Page?.AbsolutePath != "/member/pw_reset.gs") {
                 var observed = await browser.ObserveAsync(doc, ct);
-                Logger.Log($"Login observation: {observed.Status}");
+                Logger.Debug(LogArea.Login, $"로그인 상태 확인 ({observed.Status})");
                 return observed;
             }
 
@@ -266,7 +268,10 @@ public partial class Form1 {
 
             if (provider == null) flow.Submitted(doc);
             var result = await flow.Completion;
-            Logger.Log($"Login result: {result.Outcome}");
+            if (result.Outcome == LoginOutcome.Authenticated)
+                Logger.Info(LogArea.Login, "로그인 성공");
+            else
+                Logger.Warn(LogArea.Login, $"로그인 미완료 ({result.Outcome})");
             return result.Outcome switch {
                 LoginOutcome.Authenticated => result.Account!,
                 LoginOutcome.TimedOut => throw new TimeoutException(),

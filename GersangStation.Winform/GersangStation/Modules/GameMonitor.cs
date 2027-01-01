@@ -39,8 +39,12 @@ internal sealed class GameMonitor {
     // Shared snapshots and window services use zero-based indices. Form buttons use numbers 1–3.
     internal GameClientActivitySnapshot? GetRunningClient(int clientIndex) => sessions.GetRunningClient(clientIndex);
     internal bool IsRunning(int number) => GetRunningClient(number - 1) != null;
-    internal GameLaunchFailure CheckLaunch(int number, string? id) =>
-        sessions.CheckLaunch(number - 1, LoginIdComparer.NormalizeForComparison(id));
+    internal GameLaunchFailure CheckLaunch(Server server, int number, string? id, HashSet<int> baseline) {
+        var result = sessions.CheckLaunch(number - 1, LoginIdComparer.NormalizeForComparison(id), out var snapshot);
+        if (result == GameLaunchFailure.SessionLimit)
+            LaunchDiagnostics.LogLimit(result, "AfterPatch", server, number, baseline, snapshot);
+        return result;
+    }
 
     internal static string PathKey(Server server) => server switch {
         Server.Main => "client_path_", Server.Test => "client_path_test_", _ => "client_path_rnd_"
@@ -61,7 +65,7 @@ internal sealed class GameMonitor {
             do {
                 try { await RefreshAsync(); }
                 catch (Exception ex) when (!lifetime.IsCancellationRequested) {
-                    Logger.Log($"Game monitor: {ex.GetType().Name}");
+                    Logger.Warn(LogArea.GameMonitor, $"게임 실행 상태 갱신 실패 ({ex.GetType().Name})");
                 }
             } while (await timer.WaitForNextTickAsync(lifetime));
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -106,8 +110,18 @@ internal sealed class GameMonitor {
         sessions.CancelStart(session.Slot.Server, session.Slot.ClientIndex, "실행 준비 종료", session.Attempt);
     }
 
-    internal static async Task<HashSet<int>> CheckPathAsync(string path, CancellationToken token) {
-        var result = await Task.Run(() => GameLaunchValidator.InspectProcesses(path), token);
+    internal Task<(HashSet<int> Baseline, GameLaunchBlock Block)> InspectAsync(
+        Server server, int number, string path, string stage, CancellationToken token) =>
+        Task.Run(() => {
+            var result = GameLaunchValidator.InspectProcesses(path);
+            if (result.Block == GameLaunchBlock.ProcessLimit)
+                LaunchDiagnostics.LogLimit(GameLaunchFailure.ProcessLimit, stage, server, number,
+                    result.Baseline, sessions.CaptureSessions());
+            return result;
+        }, token);
+
+    internal async Task<HashSet<int>> CheckPathAsync(GameSession session, string stage, CancellationToken token) {
+        var result = await InspectAsync(session.Slot.Server, session.Slot.ClientIndex + 1, session.InstallPath, stage, token);
         token.ThrowIfCancellationRequested();
         if (result.Block == GameLaunchBlock.PathAlreadyRunning)
             throw new InvalidOperationException("해당 경로의 거상이 이미 실행 중입니다.");
@@ -129,7 +143,10 @@ internal sealed class GameMonitor {
         try {
             while (true) {
                 stop.Token.ThrowIfCancellationRequested();
-                if (await Task.Run(() => sessions.TryAttachGameProcess(session, baseline), stop.Token)) return;
+                if (await Task.Run(() => sessions.TryAttachGameProcess(session, baseline), stop.Token)) {
+                    Logger.Info(LogArea.GameLaunch, $"{session.Slot.ClientIndex + 1}클라 실행 확인 (PID={session.GameProcessId})");
+                    return;
+                }
                 if (dispatch.IsCompleted) await dispatch;
                 await Task.Delay(MonitorInterval, stop.Token);
             }
