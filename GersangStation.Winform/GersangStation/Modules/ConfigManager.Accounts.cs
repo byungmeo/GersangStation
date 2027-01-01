@@ -32,13 +32,11 @@ internal static partial class ConfigManager {
             throw new InvalidDataException("비밀번호를 입력해주세요.");
 
         UpdateSettings(settings => {
-            var ids = ReadValidatedIds(settings);
+            var ids = ReadIds(settings);
+            if (original != null) ValidateExistingAccounts(settings, ids);
             int index = original == null ? -1 : FindOriginal(settings, ids, original);
             bool changeKey = original?.Id != id;
-            if (changeKey && (settings[id] != null || settings[id + Suffix] != null ||
-                IsReservedKey(id) || IsReservedKey(id + Suffix) ||
-                ids.Any(existing => KeyComparer.Equals(existing + Suffix, id))))
-                throw new InvalidDataException("이미 사용 중인 아이디이거나 기존 설정과 충돌하는 아이디입니다.");
+            if (changeKey) CheckNewAccountKeys(settings, ids, id);
 
             string displayName = nickname == "" ? id : nickname;
             if (ids.Where((_, i) => i != index).Any(other =>
@@ -48,16 +46,19 @@ internal static partial class ConfigManager {
             string encrypted = password == null ? settings[original!.Id].Value : EncryptionSupporter.Protect(password);
             if (original == null) {
                 AdjustPresets(settings, ids.Count, null);
-                ids.Add(id);
+                // 기존 목록의 빈 항목이나 구분자까지 그대로 두고 새 ID만 추가합니다.
+                var list = settings[ListKey];
+                string separator = list.Value.Length == 0 || list.Value.EndsWith(';') ? "" : ";";
+                list.Value += separator + id + ";";
             } else if (changeKey) {
                 settings.Remove(original.Id);
                 settings.Remove(original.Id + Suffix);
                 ids[index] = id;
+                WriteIds(settings, ids);
             }
 
             if (changeKey) {
                 settings.Add(id, encrypted);
-                WriteIds(settings, ids);
             } else if (password != null) {
                 settings[id].Value = encrypted;
             }
@@ -68,7 +69,8 @@ internal static partial class ConfigManager {
 
     public static void RemoveAccount(SavedAccount original) {
         UpdateSettings(settings => {
-            var ids = ReadValidatedIds(settings);
+            var ids = ReadIds(settings);
+            ValidateExistingAccounts(settings, ids);
             int index = FindOriginal(settings, ids, original);
             AdjustPresets(settings, ids.Count, index + 1);
             ids.RemoveAt(index);
@@ -78,9 +80,25 @@ internal static partial class ConfigManager {
         });
     }
 
-    private static List<string> ReadValidatedIds(KeyValueConfigurationCollection settings) {
+    private static List<string> ReadIds(KeyValueConfigurationCollection settings) {
         string list = settings[ListKey]?.Value ?? throw new InvalidDataException("계정 목록 설정이 없습니다.");
-        var ids = ParseIds(list).ToList();
+        return ParseIds(list).ToList();
+    }
+
+    private static void CheckNewAccountKeys(KeyValueConfigurationCollection settings, List<string> ids, string id) {
+        if (ids.Contains(id))
+            throw new InvalidDataException("이미 동일한 계정이 존재합니다.");
+
+        // appSettings 키는 대소문자를 구분하지 않습니다. 값이 누락된 계정의 키도 보호합니다.
+        string nicknameKey = id + Suffix;
+        if (settings[id] != null || settings[nicknameKey] != null ||
+            IsReservedKey(id) || IsReservedKey(nicknameKey) ||
+            ids.Any(existing => KeyComparer.Equals(existing, id) ||
+                KeyComparer.Equals(existing, nicknameKey) || KeyComparer.Equals(existing + Suffix, id)))
+            throw new InvalidDataException("아이디 또는 별명 저장 키가 기존 설정과 충돌합니다.");
+    }
+
+    private static void ValidateExistingAccounts(KeyValueConfigurationCollection settings, List<string> ids) {
         var keys = new HashSet<string>(KeyComparer);
         foreach (string id in ids) {
             if (string.IsNullOrWhiteSpace(id) || !keys.Add(id) || !keys.Add(id + Suffix) ||
@@ -88,7 +106,6 @@ internal static partial class ConfigManager {
                 string.IsNullOrEmpty(settings[id]?.Value))
                 throw new InvalidDataException("저장된 계정 정보가 누락되었거나 설정 키가 중복되어 변경할 수 없습니다.");
         }
-        return ids;
     }
 
     private static int FindOriginal(KeyValueConfigurationCollection settings, List<string> ids, SavedAccount original) {
